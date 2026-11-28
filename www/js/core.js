@@ -471,6 +471,16 @@ function setCashAnchor(cents) {
   S.settings.cashDate = todayStr();
   S.settings.cashTs = Date.now();
 }
+/** Wie viel war in einem Monat für eine Kategorie ausgegeben (netto) */
+function usedIn(catId, m) { const r = rangeOf('m' + m); const st = stats(r.from, r.to); return Math.max(0, ((st.outList.find((x) => x.cat.id === catId) || {}).net) || 0); }
+/** Budget eines Monats – mit Übertrag aus den Vormonaten, wenn „Rest mitnehmen“ an ist (auch Überziehung wird abgezogen) */
+function budgetFor(c, m = curMonth()) {
+  if (!c || !c.budget) return 0;
+  if (!c.roll || !c.rollFrom || m <= c.rollFrom) return c.budget;
+  let carry = 0; let guard = 0;
+  for (let k = c.rollFrom; k < m && guard++ < 120; k = addMonth(k, 1)) carry = c.budget + carry - usedIn(c.id, k);
+  return c.budget + carry;
+}
 const planSum = () => S.plans.reduce((s, p) => s + (p.kind === 'refund' ? refundLeft(p) : p.kind === 'out' ? -p.amount : p.amount), 0);
 /** Offene Rückzahlung: was davon noch fehlt (Teilbeträge zählen) */
 const refundLeft = (p) => Math.max(0, p.amount - (p.paid || 0));
@@ -508,7 +518,7 @@ function inHideWindow() {
   const t = nowHM();
   return wins.some((w) => w && w[0] && w[1] && w[0] <= t && t < w[1]);
 }
-const hiddenNow = () => !!S.settings.privacy && !revealed && (manualHide || inHideWindow());
+const hiddenNow = () => !revealed && (manualHide || (!!S.settings.privacy && inHideWindow()));
 /** Kopie der Plan-Daten, damit ein bestätigter Plan sich wiederherstellen lässt */
 const planSnap = (p) => Object.assign({ kind: p.kind, amount: p.amount, cat: p.cat, title: p.title, payee: p.payee || '', acct: p.acct || 'online', repeat: p.repeat || 'none' }, p.month ? { month: p.month } : {}, p.lines ? { lines: p.lines } : {}, p.backs ? { backs: p.backs } : {}, p.paid ? { paid: p.paid } : {}, p.fromId ? { fromId: p.fromId } : {});
 function isMasked(abs, force) {

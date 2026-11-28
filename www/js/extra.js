@@ -2,82 +2,73 @@
 'use strict';
 
 /* ================= Einstellungen ================= */
+/** Offene Bereiche merken, solange die App läuft */
+const setOpen = new Set();
 VIEWS.einstellungen = {
   nav: null,
   html() {
     const st = S.settings; const bal = balance();
     const lb = st.lastBackup ? new Date(st.lastBackup).toLocaleDateString('de-DE') : 'noch nie';
     const tog = (id, on, icon, label, sub) => `<button type="button" class="toggle-row" id="${id}" aria-pressed="${!!on}">${svg(icon)}<span class="grow">${label}${sub ? `<span class="small block">${sub}</span>` : ''}</span><span class="switch"></span></button>`;
-    return `<div class="page">
-      <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><h1 class="center">Einstellungen</h1><span class="spacer"></span></div>
+    const sec = (id, icon, color, title, sub, body) => `<details class="card glass set-sec" data-sec="${id}"${setOpen.has(id) ? ' open' : ''}>
+      <summary>${catIcon({ color, icon }, 40)}<span class="grow"><span class="r-title">${title}</span><span class="r-sub ell">${sub}</span></span><span class="chev">${svg('next')}</span></summary>
+      <div class="set-body">${body}</div></details>`;
+    const onlyApp = (what) => (isNative() ? '' : `<p class="small" style="margin:4px 2px">${what} gibt es nur in der installierten App.</p>`);
+    return `<div class="page set-page">
+      <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><h1 class="center">Einstellungen</h1>${eyeBtnHTML()}</div>
 
-      <section class="card glass pad-s">
-        <h2 class="h2">Aussehen</h2>
+      ${sec('look', 'sparkle', '#8A5BD6', 'Aussehen', { auto: 'Wie Handy', light: 'Hell', dark: 'Dunkel' }[st.theme] + (st.glass === false ? ' · ohne Glas' : '') + (st.motion === false ? ' · ohne Animationen' : ''), `
         ${segHTML([['auto', 'Wie Handy'], ['light', 'Hell'], ['dark', 'Dunkel']], st.theme, 'data-theme-pick', 'aria-label="Hell oder dunkel"')}
-        ${tog('s-glass', st.glass !== false, 'sparkle', 'Glas-Effekt', 'Milchglas hinter den Karten. Ausschalten, falls es auf dem Handy ruckelt.')}
-        ${tog('s-motion', st.motion !== false, 'bolt', 'Animationen')}
-      </section>
+        ${tog('s-glass', st.glass !== false, 'sparkle', 'Glas-Effekt', 'Aus = flüssiger auf älteren Handys')}
+        ${tog('s-motion', st.motion !== false, 'bolt', 'Animationen')}`)}
 
-      <section class="card glass pad-s">
-        <h2 class="h2">Verstecken</h2>
-        ${tog('s-priv', st.privacy, 'eyeOff', 'Zu bestimmten Zeiten verstecken', 'In den Zeitfenstern sind Kontostand und große Beträge versteckt (z. B. in der Schule). Sonst ist alles sichtbar. Das Auge oben versteckt jederzeit von Hand.')}
-        ${st.privacy ? `<div class="label">Beträge verstecken</div>
-        <div class="chips" style="padding:2px 2px 6px">${[2000, 5000, 10000, 0].map((v) => `<button type="button" class="chip${st.privacyLimit === v ? ' on' : ''}" data-plim="${v}">${v ? 'über ' + v / 100 + ' €' : 'alle Beträge'}</button>`).join('')}</div>
-        <div class="label">Zeitfenster</div>
+      ${sec('hide', 'eyeOff', '#2F6FD6', 'Verstecken', st.privacy ? (inHideWindow() ? 'Zeitfenster an · gerade versteckt' : 'Zeitfenster an') : 'Nur mit dem Auge oben', `
+        ${tog('s-priv', st.privacy, 'clock', 'Zu bestimmten Zeiten verstecken', 'Zum Beispiel in der Schule')}
+        <div class="label">Welche Beträge</div>
+        <div class="chips" style="padding:2px 2px 6px">${[2000, 5000, 10000, 0].map((v) => `<button type="button" class="chip${st.privacyLimit === v ? ' on' : ''}" data-plim="${v}">${v ? 'über ' + v / 100 + ' €' : 'alle'}</button>`).join('')}</div>
+        ${st.privacy ? `<div class="label">Zeitfenster</div>
         <div class="hw-list">${[1, 2, 3, 4, 5, 6, 0].map((wd) => { const wins = st.hideWin[wd] || []; return `<div class="hw-day${wins.length ? '' : ' off'}">
           <span class="hw-name">${WD_L[wd].slice(0, 2)}</span>
           <span class="hw-wins">${wins.length ? wins.map((w, i) => `<span class="hw-win"><input type="time" value="${esc(w[0])}" data-hw="${wd}:${i}:0" aria-label="${WD_L[wd]} von"><span>–</span><input type="time" value="${esc(w[1])}" data-hw="${wd}:${i}:1" aria-label="${WD_L[wd]} bis"><button type="button" class="hw-x" data-hwdel="${wd}:${i}" aria-label="Zeitfenster löschen">${svg('close')}</button></span>`).join('') : '<span class="small">immer sichtbar</span>'}</span>
           <button type="button" class="hw-add" data-hwadd="${wd}" aria-label="Zeitfenster für ${WD_L[wd]} hinzufügen">${svg('plus')}</button>
-        </div>`; }).join('')}</div>
-        <p class="small" style="margin:6px 2px 2px">${inHideWindow() ? 'Gerade ist ein Zeitfenster aktiv.' : 'Gerade ist kein Zeitfenster aktiv.'}</p>` : ''}
-      </section>
+        </div>`; }).join('')}</div>` : ''}`)}
 
-      <section class="card glass pad-s">
-        <h2 class="h2">Sicherheit</h2>
-        ${tog('s-lock', st.lock, 'lock', 'App-Sperre mit Fingerabdruck', 'Beim Öffnen fragt die App nach Fingerabdruck (oder Handy-PIN).')}
+      ${sec('safe', 'lock', '#D6478A', 'Sicherheit', (st.lock ? 'App-Sperre an' : 'App-Sperre aus') + (st.revealBio !== false ? ' · Aufdecken mit Fingerabdruck' : ''), `
+        ${tog('s-lock', st.lock, 'lock', 'App-Sperre mit Fingerabdruck')}
         ${st.lock ? `<div class="chips" style="padding:2px 2px 8px">${[[0, 'Sofort'], [60, 'nach 1 Min'], [300, 'nach 5 Min']].map(([v, l]) => `<button type="button" class="chip${st.lockDelay === v ? ' on' : ''}" data-ldel="${v}">${l}</button>`).join('')}</div>` : ''}
-        ${tog('s-rbio', st.revealBio !== false, 'finger', 'Aufdecken mit Fingerabdruck', 'Versteckte Beträge zeigen sich erst nach dem Fingerabdruck.')}
-        ${isNative() ? '' : '<p class="small" style="margin:4px 2px">Fingerabdruck gibt es nur in der installierten App.</p>'}
-      </section>
+        ${tog('s-rbio', st.revealBio !== false, 'finger', 'Aufdecken mit Fingerabdruck')}
+        ${onlyApp('Fingerabdruck')}`)}
 
-      <section class="card glass pad-s">
-        <h2 class="h2">Erinnerungen</h2>
-        ${tog('s-remind', st.remind, 'bell', 'Bei Fälligkeit erinnern', 'Mitteilung, wenn eine geplante Buchung fällig ist – mit „Bezahlt“-Knopf.')}
+      ${sec('remind', 'bell', '#E8902E', 'Erinnerungen', st.remind ? 'Um ' + esc(st.remindTime || '09:00') + ' Uhr' : 'Aus', `
+        ${tog('s-remind', st.remind, 'bell', 'Bei Fälligkeit erinnern')}
         ${st.remind ? `<label class="field glass time-field"><span class="grow">Uhrzeit</span><input type="time" id="s-rtime" value="${esc(st.remindTime || '09:00')}"></label>` : ''}
-        ${isNative() ? '' : '<p class="small" style="margin:4px 2px">Mitteilungen gibt es nur in der installierten App.</p>'}
-      </section>
+        ${onlyApp('Mitteilungen')}`)}
 
-      <section class="card glass pad-s">
-        <h2 class="h2">Kontostand</h2>
-        <button type="button" class="row" id="s-bal">${catIcon({ color: 'var(--accent)', icon: 'bank' }, 42)}<span class="grow"><span class="r-title">${bal === null ? 'Noch nicht eingerichtet' : 'Kontostand korrigieren'}</span><span class="r-sub">${bal === null ? 'Einmal den echten Kontostand eintragen' : 'Aktuell ' + money(bal, { force: true })}</span></span>${svg('next')}</button>
-        <button type="button" class="row" id="s-import">${catIcon({ color: '#2F6FD6', icon: 'upload' }, 42)}<span class="grow"><span class="r-title">Kontoauszug importieren</span><span class="r-sub">CSV aus dem VR-Banking – schon Eingetragenes wird erkannt</span></span>${svg('next')}</button>
-      </section>
+      ${sec('money', 'bank', '#1E7D4E', 'Kontostand & Import', bal === null ? 'Noch nicht eingerichtet' : 'Aktuell ' + money(bal, { force: true }), `
+        <button type="button" class="row" id="s-bal">${catIcon({ color: 'var(--accent)', icon: 'bank' }, 40)}<span class="grow"><span class="r-title">${bal === null ? 'Kontostand einrichten' : 'Kontostand korrigieren'}</span></span>${svg('next')}</button>
+        <button type="button" class="row" id="s-import">${catIcon({ color: '#2F6FD6', icon: 'upload' }, 40)}<span class="grow"><span class="r-title">Kontoauszug importieren</span><span class="r-sub">CSV aus dem Online-Banking</span></span>${svg('next')}</button>`)}
 
-      <section class="card glass pad-s">
-        <h2 class="h2">Kategorien</h2>
-        <button type="button" class="row" id="s-cat-out">${catIcon({ color: '#E8902E', icon: 'cart' }, 42)}<span class="grow"><span class="r-title">Ausgaben-Kategorien & Budgets</span><span class="r-sub">${catsOf('out').length} Kategorien</span></span>${svg('next')}</button>
-        <button type="button" class="row" id="s-cat-in">${catIcon({ color: '#3E8E5E', icon: 'piggy' }, 42)}<span class="grow"><span class="r-title">Einnahme-Quellen</span><span class="r-sub">${catsOf('in').length} Quellen</span></span>${svg('next')}</button>
-        <button type="button" class="row" id="s-people">${catIcon({ color: '#8A5BD6', icon: 'people' }, 42)}<span class="grow"><span class="r-title">Personen</span><span class="r-sub">${S.people.length} ${S.people.length === 1 ? 'Person' : 'Personen'} · Reihenfolge und Initialen</span></span>${svg('next')}</button>
-        <button type="button" class="row" id="s-snacks">${catIcon({ color: '#C99A1E', icon: 'croissant' }, 42)}<span class="grow"><span class="r-title">Snacks & Preise</span><span class="r-sub">Für „Snacks antippen“ bei Lidl</span></span>${svg('next')}</button>
-      </section>
+      ${sec('cats', 'tag', '#1F9E96', 'Kategorien & Personen', `${catsOf('out').length} Kategorien · ${S.people.length} ${S.people.length === 1 ? 'Person' : 'Personen'}`, `
+        <button type="button" class="row" id="s-cat-out">${catIcon({ color: '#E8902E', icon: 'cart' }, 40)}<span class="grow"><span class="r-title">Ausgaben & Budgets</span><span class="r-sub">${catsOf('out').length} Kategorien</span></span>${svg('next')}</button>
+        <button type="button" class="row" id="s-cat-in">${catIcon({ color: '#3E8E5E', icon: 'piggy' }, 40)}<span class="grow"><span class="r-title">Einnahme-Quellen</span><span class="r-sub">${catsOf('in').length} Quellen</span></span>${svg('next')}</button>
+        <button type="button" class="row" id="s-people">${catIcon({ color: '#8A5BD6', icon: 'people' }, 40)}<span class="grow"><span class="r-title">Personen</span><span class="r-sub">Reihenfolge und Initialen</span></span>${svg('next')}</button>`)}
 
-      <section class="card glass pad-s">
-        <h2 class="h2">Extras</h2>
-        ${tog('s-jump', st.jumpHome !== false, 'home', 'Nach einer Pause zur Startseite', 'Öffnest du die App nach mehr als 2 Minuten wieder, landest du auf Start.')}
-      </section>
-
-      <section class="card glass pad-s stack-btns">
-        <h2 class="h2">Daten</h2>
-        <p class="small" style="margin:0 2px">Alles bleibt nur auf diesem Gerät. Letztes Backup: <b>${lb}</b></p>
-        <div class="label">Automatisch ans Backup erinnern</div>
+      ${sec('data', 'download', '#6B7C72', 'Daten & Backup', 'Letztes Backup: ' + lb, `
+        <div class="label">Ans Backup erinnern</div>
         <div class="chips" style="padding:2px 2px 6px">${[[0, 'Aus'], [7, 'Wöchentlich'], [30, 'Monatlich']].map(([v, l]) => `<button type="button" class="chip${(st.backupEvery || 0) === v ? ' on' : ''}" data-bkp="${v}">${l}</button>`).join('')}</div>
-        <button type="button" class="btn ghost" id="s-export">${svg('download')}Backup speichern</button>
-        <label class="btn ghost" style="cursor:pointer">${svg('upload')}Backup laden<input type="file" id="s-import-file" accept=".json,application/json" class="sr"></label>
-        ${S.demo ? `<button type="button" class="btn ghost" id="s-demo">${svg('sparkle')}Beispieldaten löschen</button>` : ''}
-        <button type="button" class="btn danger" id="s-wipe">${svg('trash')}Alle Daten löschen</button>
-      </section>
+        <div class="stack-btns">
+          <button type="button" class="btn ghost" id="s-export">${svg('download')}Backup speichern</button>
+          <label class="btn ghost" style="cursor:pointer">${svg('upload')}Backup laden<input type="file" id="s-import-file" accept=".json,application/json" class="sr"></label>
+          ${S.demo ? `<button type="button" class="btn ghost" id="s-demo">${svg('sparkle')}Beispieldaten löschen</button>` : ''}
+          <button type="button" class="btn danger" id="s-wipe">${svg('trash')}Alle Daten löschen</button>
+        </div>
+        <p class="small" style="margin:8px 2px 0">Alles bleibt nur auf diesem Gerät.</p>`)}
+
+      ${sec('more', 'home', '#C99A1E', 'Extras', st.jumpHome !== false ? 'Nach Pause zur Startseite' : 'Aus', `
+        ${tog('s-jump', st.jumpHome !== false, 'home', 'Nach einer Pause zur Startseite', 'Nach mehr als 2 Minuten')}`)}
+
       <section class="card glass pad-s">
-        <button type="button" class="row" id="s-news">${catIcon({ color: 'var(--accent)', icon: 'sparkle' }, 42)}<span class="grow"><span class="r-title">Was ist neu</span><span class="r-sub">Version ${APP_VERSION}</span></span>${svg('next')}</button>
+        <button type="button" class="row" id="s-news">${catIcon({ color: 'var(--accent)', icon: 'sparkle' }, 40)}<span class="grow"><span class="r-title">Was ist neu</span><span class="r-sub">Version ${APP_VERSION}</span></span>${svg('next')}</button>
       </section>
       <p class="small center-txt">Geld · Version ${APP_VERSION}${window.BUILD && window.BUILD !== 'dev' ? ' · Build ' + esc(window.BUILD) : ''} · offline</p>
     </div>`;
@@ -86,6 +77,7 @@ VIEWS.einstellungen = {
     const st = S.settings;
     const set = (k, v) => { st[k] = v; save(); render(false); };
     $('#back').onclick = () => goBack();
+    $$('details.set-sec').forEach((d) => d.addEventListener('toggle', () => { if (d.open) setOpen.add(d.dataset.sec); else setOpen.delete(d.dataset.sec); }));
     $$('[data-theme-pick]').forEach((b) => b.onclick = () => { segMove(b); setTimeout(() => set('theme', b.dataset.themePick), 160); });
     $('#s-glass').onclick = () => set('glass', st.glass === false);
     $('#s-motion').onclick = () => set('motion', st.motion === false);
@@ -121,7 +113,6 @@ VIEWS.einstellungen = {
     $('#s-import').onclick = () => go('import');
     $('#s-cat-out').onclick = () => go('kategorien/out');
     $('#s-cat-in').onclick = () => go('kategorien/in');
-    $('#s-snacks').onclick = () => go('snacks');
     $('#s-people').onclick = () => go('personen');
     $('#s-news').onclick = () => go('neuigkeiten');
     $('#s-jump').onclick = () => set('jumpHome', st.jumpHome === false);
@@ -197,7 +188,7 @@ VIEWS.kategorien = {
 function catSheet(id, kind, onCreated) {
   const c = id ? S.cats.find((x) => x.id === id) : null;
   const k = c ? c.kind : (kind || 'out');
-  const d = { name: c ? c.name : '', icon: c ? c.icon : (k === 'in' ? 'coins' : 'tag'), color: c ? c.color : COLORS[S.cats.length % COLORS.length], photo: c ? c.photo || '' : '', budget: c ? centsToInput(c.budget || 0) : '' };
+  const d = { name: c ? c.name : '', icon: c ? c.icon : (k === 'in' ? 'coins' : 'tag'), color: c ? c.color : COLORS[S.cats.length % COLORS.length], photo: c ? c.photo || '' : '', budget: c ? centsToInput(c.budget || 0) : '', roll: !!(c && c.roll) };
   const used = S.tx.filter((t) => t.cat === id).length + S.plans.filter((p) => p.cat === id).length;
   openSheet(`<div id="cs-body"></div>`, (el) => {
     const draw = () => {
@@ -214,12 +205,14 @@ function catSheet(id, kind, onCreated) {
         <div class="icon-grid">${PICK_ICONS.map((ic) => `<button type="button" class="ig${ic === d.icon ? ' on' : ''}" data-ic="${ic}" aria-label="Symbol ${ic}" style="--c:${d.color}">${svg(ic)}</button>`).join('')}</div>
         <div class="label">Farbe</div>
         <div class="swatches">${COLORS.map((col) => `<button type="button" class="swatch${col === d.color ? ' on' : ''}" data-col="${col}" style="background:${col}" aria-label="Farbe ${col}"></button>`).join('')}</div>
-        ${k === 'out' ? `<label class="field glass"><span class="sr">Budget pro Monat</span>${svg('target')}<input id="cs-budget" inputmode="decimal" placeholder="Budget pro Monat (leer = keins)" value="${esc(d.budget)}"><span class="unit">€ / Monat</span></label>` : ''}
+        ${k === 'out' ? `<label class="field glass"><span class="sr">Budget pro Monat</span>${svg('target')}<input id="cs-budget" inputmode="decimal" placeholder="Budget pro Monat (leer = keins)" value="${esc(d.budget)}"><span class="unit">€ / Monat</span></label>
+        <button type="button" class="toggle-row glass" id="cs-roll" aria-pressed="${d.roll}">${svg('repeat')}<span class="grow">Rest in den nächsten Monat mitnehmen<span class="small block">Übrig = mehr im nächsten Monat, drüber = weniger</span></span><span class="switch"></span></button>` : ''}
         <button type="button" class="btn" id="cs-save">${svg('check')}Speichern</button>
         ${c ? `<button type="button" class="btn danger" id="cs-del">${svg('trash')}Löschen${used ? ` (${used} Einträge → Sonstiges)` : ''}</button>` : ''}`;
       const keep = () => { d.name = $('#cs-name', el).value; if ($('#cs-budget', el)) d.budget = $('#cs-budget', el).value; };
       $$('[data-ic]', el).forEach((b) => b.onclick = () => { keep(); d.icon = b.dataset.ic; draw(); });
       $$('[data-col]', el).forEach((b) => b.onclick = () => { keep(); d.color = b.dataset.col; draw(); });
+      if ($('#cs-roll', el)) $('#cs-roll', el).onclick = () => { keep(); d.roll = !d.roll; draw(); };
       $$('[data-cphoto]', el).forEach((inp) => inp.addEventListener('change', async () => {
         const f = inp.files && inp.files[0]; if (!f) return;
         keep();
@@ -234,11 +227,11 @@ function catSheet(id, kind, onCreated) {
         closeSheet();
         let newId = null;
         commit(c ? 'Kategorie gespeichert' : name + ' angelegt', () => {
-          if (c) { Object.assign(c, { name, icon: d.icon, color: d.color, budget }); if (d.photo) c.photo = d.photo; else delete c.photo; }
+          if (c) { Object.assign(c, { name, icon: d.icon, color: d.color, budget }); if (d.photo) c.photo = d.photo; else delete c.photo; if (d.roll && budget) { if (!c.roll) c.rollFrom = curMonth(); c.roll = true; } else { delete c.roll; delete c.rollFrom; } }
           else {
             newId = (k === 'in' ? 'i_' : 'c_') + uid();
             const at = S.cats.findIndex((x) => x.kind === k && /^(c|i)_sonst$/.test(x.id));
-            const cat = { id: newId, kind: k, name, icon: d.icon, color: d.color, budget }; if (d.photo) cat.photo = d.photo;
+            const cat = { id: newId, kind: k, name, icon: d.icon, color: d.color, budget }; if (d.photo) cat.photo = d.photo; if (d.roll && budget) { cat.roll = true; cat.rollFrom = curMonth(); }
             if (at >= 0) S.cats.splice(at, 0, cat); else S.cats.push(cat);
           }
         }, { after: () => { if (newId && onCreated) onCreated(newId); else render(false); } });

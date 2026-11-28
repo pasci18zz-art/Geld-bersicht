@@ -2,8 +2,16 @@
 'use strict';
 
 /* ================= Was ist neu ================= */
-const APP_VERSION = '3.6';
+const APP_VERSION = '3.7';
 const CHANGELOG = [
+  { v: '3.7', title: 'Feinschliff', items: [
+    ['chart', 'Ausgaben ⇄ Einnahmen', 'Im Diagramm auf der Startseite nach links oder rechts wischen – immer im Kreis. Unten stehen nur noch die Top 2.'],
+    ['bank', 'Alles antippbar', 'Konto und Bar zeigen ihre Buchungen. Einnahmen und Ausgaben öffnen den Monat groß, Plus/Minus die Bilanz mit Rechnung.'],
+    ['eye', 'Auge überall', 'Auf jeder Seite oben: Beträge mit einem Tipp verstecken oder zeigen.'],
+    ['repeat', 'Budget mitnehmen', 'Pro Kategorie einstellbar: Was übrig bleibt, kommt im nächsten Monat dazu – Überziehen wird abgezogen.'],
+    ['gear', 'Einstellungen aufgeräumt', 'Alles in Bereichen zum Aufklappen.'],
+    ['list', 'Wischen ohne Ruckeln', 'Die Nachbarseiten liegen schon bereit, nichts flackert mehr beim Zurückwischen.']
+  ] },
   { v: '3.6', title: 'Geplant & Lidl', items: [
     ['calendar', 'Geplant zeigt alle Rückzahlungen', 'Wieder im gewohnten Stil, mit „Erhalten“. Antippen = auch Teilbeträge.'],
     ['cart', 'Seite „Lidl“', 'Daneben (umschalten oder wischen): nur was dir jemand aus dem Lidl schuldet, nach Personen.'],
@@ -324,7 +332,7 @@ VIEWS.offen = {
     const groups = openByPerson(); const total = groups.reduce((s, g) => s + g.left, 0);
     return `<div class="page">
       <header class="hero"><div class="grow"><div class="sub">Schuldet dir noch</div><h1>Lidl</h1></div>
-        <div class="hero-actions"><button type="button" class="icon-btn glass primary" id="of-add" aria-label="Jemand schuldet mir etwas">${svg('plus')}</button></div></header>
+        <div class="hero-actions">${eyeBtnHTML()}<button type="button" class="icon-btn glass primary" id="of-add" aria-label="Jemand schuldet mir etwas">${svg('plus')}</button></div></header>
       ${gpSegHTML('offen')}
       ${groups.length ? `<section class="card glass of-total"><span class="small">Insgesamt</span><span class="of-sum">${money(total, { force: true })}</span><span class="small">von ${groups.length} ${groups.length === 1 ? 'Person' : 'Personen'}</span></section>
       ${groups.map((g, gi) => `<section class="card glass pad-s of-person" style="--i:${gi}">

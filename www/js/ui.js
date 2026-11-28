@@ -105,11 +105,11 @@ function donutHTML(items, o = {}) {
   </div>`;
 }
 /** Ring-Stücke zeichnen (nach dem Einfügen aufrufen) */
-function animateDonuts(root = document) {
+function animateDonuts(root = document, instant = false) {
   const arcs = $$('.seg-arc', root);
   if (!arcs.length) return;
   const run = () => arcs.forEach((a) => { a.style.strokeDasharray = `${a.dataset.len} ${a.dataset.c}`; });
-  if (!motionOn() || swInstant) { arcs.forEach((a) => { a.style.transition = 'none'; }); run(); return; }
+  if (!motionOn() || swInstant || instant) { arcs.forEach((a) => { a.style.transition = 'none'; }); run(); return; }
   requestAnimationFrame(() => requestAnimationFrame(run));
 }
 /** Balken: 12 Monate, Einnahmen und Ausgaben nebeneinander */
@@ -213,6 +213,7 @@ function render(changed) {
   const isNew = key !== lastKey;
   if (isNew) { lastKey = key; if (v.init) v.init(r.arg); }
   const view = $('#view');
+  clearPeeks();
   view.className = '';
   view.innerHTML = v.html(r.arg);
   if (changed && motionOn()) {
@@ -225,8 +226,9 @@ function render(changed) {
   navDir = 'fade';
   resetSwipeStyles();
   if (v.mount) v.mount(r.arg);
-  animateDonuts(view);
+  animateDonuts(view, !changed || swInstant); // nur beim Seitenwechsel wachsen, sonst kein Flackern
   renderNav(v.nav);
+  if (TAB_ORDER().includes(r.name)) prepPeeks();
   updateTopbar(v);
   if (changed) $$('[data-count]', view).forEach((el) => countUp(el, +el.dataset.count));
 }
@@ -325,17 +327,42 @@ function resetSwipeStyles() {
   const p = $('#view > .page'); if (p) { p.style.transition = ''; p.style.transform = ''; p.style.willChange = ''; }
   const pill = $('#nav .nav-pill'); if (pill) pill.style.transition = '';
 }
-/** Nachbarseite fertig gezeichnet daneben legen (oben angefangen, wie nach dem Wechsel) */
-function makePeek(name) {
+/* Nachbarseiten werden nach jedem Seitenaufbau in Ruhe vorbereitet (unsichtbar),
+   damit beim ersten Ziehen nichts mehr gebaut werden muss. */
+let peekCache = {}; let peekTimer = 0;
+function clearPeeks() { clearTimeout(peekTimer); peekCache = {}; const p = $('#peek'); if (p) p.remove(); }
+function peekRoot() {
+  let p = $('#peek');
+  if (!p) { p = document.createElement('div'); p.id = 'peek'; p.setAttribute('aria-hidden', 'true'); document.body.appendChild(p); }
+  return p;
+}
+function buildPeek(name) {
   const v = VIEWS[name]; if (!v) return null;
-  const view = $('#view'); const r = view.getBoundingClientRect();
-  const peek = document.createElement('div'); peek.id = 'peek'; peek.setAttribute('aria-hidden', 'true');
+  const r = $('#view').getBoundingClientRect();
   const inner = document.createElement('div'); inner.className = 'peek-inner';
   inner.style.top = (r.top + window.scrollY) + 'px'; inner.style.left = r.left + 'px'; inner.style.width = r.width + 'px';
+  inner.style.visibility = 'hidden';
   try { inner.innerHTML = v.html(''); } catch (e) { return null; }
   $$('.seg-arc', inner).forEach((a) => { a.style.transition = 'none'; a.style.strokeDasharray = `${a.dataset.len} ${a.dataset.c}`; });
-  peek.appendChild(inner); document.body.appendChild(peek);
+  peekRoot().appendChild(inner);
   return inner;
+}
+function prepPeeks() {
+  clearTimeout(peekTimer);
+  peekTimer = setTimeout(() => {
+    if (sw || swBusy) return;
+    const order = TAB_ORDER(); const i = order.indexOf(route().name);
+    if (i < 0 || route().arg) return;
+    [order[i - 1], order[i + 1]].filter(Boolean).forEach((n) => { if (!peekCache[n]) peekCache[n] = buildPeek(n); });
+  }, 380);
+}
+/** Nachbarseite zeigen (aus dem Vorrat, sonst jetzt bauen) */
+function makePeek(name) {
+  let el = peekCache[name];
+  if (!el || !el.isConnected) { el = buildPeek(name); peekCache[name] = el; }
+  if (!el) return null;
+  $$('.peek-inner', $('#peek')).forEach((x) => { x.style.visibility = x === el ? 'visible' : 'hidden'; if (x !== el) x.style.transform = ''; });
+  return el;
 }
 function navGeom(name) {
   const tab = (VIEWS[name] && VIEWS[name].nav) || name; // „Offen“ gehört zum Tab „Geplant“
@@ -349,8 +376,9 @@ function paintSwipe() {
   const dir = dx < 0 ? 'next' : 'prev';
   if (dir !== sw.dir) { // Richtung gewechselt → andere Nachbarseite
     sw.dir = dir;
-    const old = $('#peek'); if (old) old.remove();
+    document.documentElement.classList.add('swiping');
     sw.target = tabTarget(dx); sw.peek = sw.target ? makePeek(sw.target) : null;
+    if (!sw.peek) $$('#peek .peek-inner').forEach((x) => { x.style.visibility = 'hidden'; });
     sw.g1 = navGeom(sw.target);
   }
   if (!sw.target) dx = dx / (1 + Math.abs(dx) / 90) * 0.6; // am Rand: Gummiband
@@ -389,9 +417,13 @@ function finishSwipe(commit) {
       stack = [s.target]; scrollMem = {}; navDir = 'none'; swInstant = true;
       window.scrollTo(0, 0);
       render(false);
+      $('#view').classList.add('still'); // fertig gezeichnete Seite: nichts mehr einblenden
       swInstant = false;
-    } else resetSwipeStyles();
-    const p = $('#peek'); if (p) p.remove();
+    } else {
+      resetSwipeStyles();
+      if (peek) { peek.style.transition = ''; peek.style.transform = ''; peek.style.visibility = 'hidden'; }
+    }
+    document.documentElement.classList.remove('swiping');
     swBusy = false;
   }, ms + 20);
 }

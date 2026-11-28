@@ -2,6 +2,13 @@
 'use strict';
 
 /* ================= Start ================= */
+/** Auge oben auf jeder Seite: verstecken / anzeigen */
+const eyeBtnHTML = () => { const hid = hiddenNow(); return `<button type="button" class="icon-btn glass eye-btn" data-eye aria-pressed="${hid}" aria-label="${hid ? 'Beträge anzeigen' : 'Beträge verstecken'}">${svg(hid ? 'eyeOff' : 'eye')}</button>`; };
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-eye]'); if (!b) return;
+  e.preventDefault(); vibrate(8);
+  if (hiddenNow()) requestReveal(); else hideAll();
+});
 let homePeriod = 'm';
 function demoBanner() {
   return S.demo ? `<section class="card glass demo" aria-label="Beispieldaten">
@@ -22,46 +29,91 @@ function balanceCardHTML() {
   const res = st.income - st.net;
   return `<section class="card glass balance${hid ? ' locked' : ' open'}" id="bal" role="button" tabindex="0" aria-label="${hid ? 'Kontostand anzeigen' : 'Kontostand ' + eur(bal)}">
     <div class="bal-amount${bal < 0 ? ' neg' : ''}">${hid ? '<span class="bal-mask">•••,••&nbsp;€</span>' : `<span data-count="${bal}">${eur(bal)}</span>`}</div>
-    <div class="bal-split">${['online', 'bar'].map((a) => { const v = balanceOf(a); const unset = a === 'online' && S.settings.startBalance == null; return `<div class="bal-part">
+    <div class="bal-split">${['online', 'bar'].map((a) => { const v = balanceOf(a); const unset = a === 'online' && S.settings.startBalance == null; return `<div class="bal-part" ${unset ? '' : `data-acct="${a}" role="button" tabindex="0" aria-label="${a === 'bar' ? 'Bar' : 'Konto'} ansehen"`}>
       <span class="bp-ic">${svg(a === 'bar' ? 'banknote' : 'bank')}</span>
-      <span class="bp-txt"><span class="small">${a === 'bar' ? 'Bar' : 'Konto (online)'}</span>${unset ? `<button type="button" class="link bp-set" data-setbal="${a}">Einrichten</button>` : `<span class="b${v < 0 ? ' neg' : ''}">${money(v || 0, { force: true })}</span>`}</span></div>`; }).join('')}</div>
+      <span class="bp-txt"><span class="small">${a === 'bar' ? 'Bar' : 'Konto'}</span>${unset ? `<button type="button" class="link bp-set" data-setbal="${a}">Einrichten</button>` : `<span class="b${v < 0 ? ' neg' : ''}">${money(v || 0, { force: true })}</span>`}</span></div>`; }).join('')}</div>
     <div class="bal-row">
-      <span class="mini pos">${svg('arrowIn')}${money(st.income, { sign: '+' })}</span>
-      <span class="mini neg">${svg('arrowOut')}${money(st.net, { sign: '-' })}</span>
-      <span class="mini strong ${res >= 0 ? 'pos' : 'neg'}">${res >= 0 ? 'Plus' : 'Minus'} ${money(res, { sign: res >= 0 ? '+' : '-' })}</span>
+      <button type="button" class="mini pos" data-go="details/${keyFor('m')}~in" aria-label="Einnahmen diesen Monat">${svg('arrowIn')}${money(st.income, { sign: '+' })}</button>
+      <button type="button" class="mini neg" data-go="details/${keyFor('m')}" aria-label="Ausgaben diesen Monat">${svg('arrowOut')}${money(st.net, { sign: '-' })}</button>
+      <button type="button" class="mini strong ${res >= 0 ? 'pos' : 'neg'}" data-go="bilanz/${keyFor('m')}" aria-label="Monatsbilanz">${res >= 0 ? 'Plus' : 'Minus'} ${money(res, { sign: res >= 0 ? '+' : '-' })}</button>
     </div>
   </section>`;
 }
-function homeChartHTML() {
-  const key = keyFor(homePeriod); const r = rangeOf(key); const st = stats(r.from, r.to);
-  const items = st.outList.filter((x) => x.net > 0).map((x) => ({ cat: x.cat, value: x.net }));
-  return `<section class="card glass chart-card" id="chart-card">
-    <div class="between"><h2 class="h2">Ausgaben</h2>${segHTML([['w', 'Woche'], ['m', 'Monat'], ['y', 'Jahr']], homePeriod, 'data-hp', 'aria-label="Zeitraum"')}</div>
-    <div class="donut-btn" id="open-details" role="button" tabindex="0" aria-label="Alle Details ansehen">
-      ${donutHTML(items, { size: 236, label: '', valueHTML: money(st.net), sub: st.refund ? money(st.refund, { sign: '-' }) + ' zurück' : '', emptyText: 'Noch keine Ausgaben', aria: 'Ausgaben nach Kategorie' })}
+let homeSlide = 'out';
+function chartPaneHTML(kind) {
+  const r = rangeOf(keyFor(homePeriod)); const st = stats(r.from, r.to); const isIn = kind === 'in';
+  const items = (isIn ? st.inList : st.outList).filter((x) => x.net > 0).map((x) => ({ cat: x.cat, value: x.net }));
+  return `<div class="hc-pane" data-kind="${kind}">
+    <h2 class="h2 hc-title">${isIn ? 'Einnahmen' : 'Ausgaben'}</h2>
+    <div class="donut-btn hc-donut" role="button" tabindex="0" aria-label="${isIn ? 'Einnahmen' : 'Ausgaben'} groß ansehen">
+      ${donutHTML(items, { size: 220, label: '', valueHTML: money(isIn ? st.income : st.net), sub: !isIn && st.refund ? money(st.refund, { sign: '-' }) + ' zurück' : '', emptyText: isIn ? 'Noch keine Einnahmen' : 'Noch keine Ausgaben', aria: (isIn ? 'Einnahmen' : 'Ausgaben') + ' nach Kategorie' })}
     </div>
-    ${items.length ? `<div class="legend">${items.slice(0, 6).map((x, i) => `<button type="button" class="leg" data-cat="${x.cat.id}" style="--i:${i}">${catIcon(x.cat, 32)}<span class="leg-txt"><span class="ell">${esc(x.cat.name)}</span>${money(x.value)}</span></button>`).join('')}</div>` : ''}
-    <button type="button" class="link more" id="more-details">Alles ansehen ${svg('next')}</button>
+    ${items.length ? `<div class="legend">${items.slice(0, 2).map((x, i) => `<button type="button" class="leg" data-cat="${x.cat.id}" style="--i:${i}">${catIcon(x.cat, 32)}<span class="leg-txt"><span class="ell">${esc(x.cat.name)}</span>${money(x.value)}</span></button>`).join('')}</div>` : ''}
+  </div>`;
+}
+function homeChartHTML() {
+  const other = homeSlide === 'out' ? 'in' : 'out';
+  return `<section class="card glass chart-card" id="chart-card">
+    <div class="hc-seg">${segHTML([['w', 'Woche'], ['m', 'Monat'], ['y', 'Jahr']], homePeriod, 'data-hp', 'aria-label="Zeitraum"')}</div>
+    <div class="hc-view no-swipe" id="hc-view" aria-roledescription="Karussell"><div class="hc-track" id="hc-track">${chartPaneHTML(other)}${chartPaneHTML(homeSlide)}${chartPaneHTML(other)}</div></div>
+    <div class="hc-dots" aria-hidden="true"><i class="${homeSlide === 'out' ? 'on' : ''}"></i><i class="${homeSlide === 'in' ? 'on' : ''}"></i></div>
   </section>`;
+}
+function swapHomeChart(anim) {
+  const card = $('#chart-card'); if (!card) return;
+  card.outerHTML = homeChartHTML();
+  const nc = $('#chart-card'); if (anim) nc.classList.add('swap');
+  bindHomeChart(); animateDonuts(nc, !anim);
 }
 function bindHomeChart() {
   $$('[data-hp]').forEach((b) => b.onclick = () => {
     if (b.dataset.hp === homePeriod) return;
     segMove(b); homePeriod = b.dataset.hp;
     setTimeout(() => {
-      const card = $('#chart-card'); if (!card) return;
-      card.outerHTML = homeChartHTML();
-      const nc = $('#chart-card'); nc.classList.add('swap');
-      bindHomeChart(); animateDonuts(nc);
+      swapHomeChart(true);
       if (homeSort !== 'new') { $('#home-tx').innerHTML = homeTxHTML(); bindTxRows($('#home-tx')); }
     }, 160);
   });
-  const open = () => go('details/' + keyFor(homePeriod));
-  // Mitte → große Übersicht, ein Stück oder Symbol → Buchungen dieser Kategorie im Zeitraum
-  $('#open-details').onclick = (e) => { const s = e.target.closest('[data-dcat]'); if (s) { vibrate(8); go('kat/' + s.getAttribute('data-dcat') + '/' + keyFor(homePeriod)); } else open(); };
-  $('#open-details').onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
-  $('#more-details').onclick = open;
-  $$('.leg[data-cat]').forEach((b) => b.onclick = () => go('kat/' + b.dataset.cat + '/' + keyFor(homePeriod)));
+  // Mitte → groß ansehen, ein Stück oder Symbol → Buchungen dieser Kategorie im Zeitraum
+  $$('#chart-card .hc-donut').forEach((el) => {
+    const kind = el.closest('.hc-pane').dataset.kind;
+    const open = () => go('details/' + keyFor(homePeriod) + (kind === 'in' ? '~in' : ''));
+    el.onclick = (e) => { const s = e.target.closest('[data-dcat]'); if (s) { vibrate(8); go('kat/' + s.getAttribute('data-dcat') + '/' + keyFor(homePeriod)); } else open(); };
+    el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
+  });
+  $$('#chart-card .leg[data-cat]').forEach((b) => b.onclick = () => go('kat/' + b.dataset.cat + '/' + keyFor(homePeriod)));
+  // Im Widget wischen: endlos Ausgaben ⇄ Einnahmen
+  const view = $('#hc-view'); const track = $('#hc-track'); if (!view) return;
+  let d = null;
+  view.addEventListener('pointerdown', (e) => { if (!e.isPrimary) return; d = { id: e.pointerId, x: e.clientX, y: e.clientY, lock: null, dx: 0, pts: [] }; }, { passive: true });
+  view.addEventListener('pointermove', (e) => {
+    if (!d || e.pointerId !== d.id) return;
+    const dx = e.clientX - d.x; const dy = e.clientY - d.y;
+    if (d.lock === null) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      d.lock = Math.abs(dx) > Math.abs(dy) * 1.15 ? 'h' : 'v';
+      if (d.lock !== 'h') { d = null; return; }
+      try { view.setPointerCapture(e.pointerId); } catch (_) { /* egal */ }
+      d.x = e.clientX; track.style.transition = 'none';
+    }
+    d.dx = e.clientX - d.x;
+    const now = performance.now(); d.pts.push({ t: now, x: e.clientX }); while (d.pts.length > 2 && now - d.pts[0].t > 90) d.pts.shift();
+    track.style.transform = `translate3d(calc(-100% + ${d.dx.toFixed(1)}px),0,0)`;
+  }, { passive: true });
+  const end = (e) => {
+    if (!d || e.pointerId !== d.id) return;
+    const s = d; d = null; if (s.lock !== 'h') return;
+    swClickBlock = Date.now() + 350;
+    const a = s.pts[0]; const z = s.pts[s.pts.length - 1]; const v = a && z && z.t > a.t ? (z.x - a.x) / (z.t - a.t) : 0;
+    const W = view.offsetWidth;
+    const commit = e.type !== 'pointercancel' && (Math.abs(s.dx) > W * 0.25 || (Math.abs(v) > 0.3 && Math.abs(s.dx) > 20 && Math.sign(v) === Math.sign(s.dx)));
+    const ms = motionOn() ? 300 : 0;
+    track.style.transition = `transform ${ms}ms cubic-bezier(.22,.8,.3,1)`;
+    track.style.transform = `translate3d(${commit ? (s.dx < 0 ? '-200%' : '0%') : '-100%'},0,0)`;
+    if (commit) { vibrate(6); setTimeout(() => { homeSlide = homeSlide === 'out' ? 'in' : 'out'; swapHomeChart(false); }, ms + 10); }
+  };
+  view.addEventListener('pointerup', end, { passive: true });
+  view.addEventListener('pointercancel', end, { passive: true });
 }
 /** Letzte Buchungen – oder die größten Ausgaben/Einnahmen im gewählten Zeitraum */
 let homeSort = 'new';
@@ -98,7 +150,7 @@ VIEWS.start = {
       <header class="hero">
         <div class="grow"><div class="sub">${WD_L[d.getDay()]}, ${d.getDate()}. ${MONTHS[d.getMonth()]}</div><h1>${greet}</h1></div>
         <div class="hero-actions">
-          <button type="button" class="icon-btn glass" id="eye" aria-label="${hid ? 'Beträge anzeigen' : 'Beträge verstecken'}">${svg(hid ? 'eyeOff' : 'eye')}</button>
+          ${eyeBtnHTML()}
           <button type="button" class="icon-btn glass" id="to-settings" aria-label="Einstellungen">${svg('gear')}</button>
         </div>
       </header>
@@ -122,12 +174,16 @@ VIEWS.start = {
   mount() {
     const bal = $('#bal');
     if (bal) {
-      bal.onclick = () => { if (hiddenNow()) requestReveal(); else hideAll(); };
+      bal.onclick = (e) => {
+        const g = e.target.closest('[data-go], [data-acct]');
+        if (g) { vibrate(6); go(g.dataset.go || 'konto/' + g.dataset.acct); return; }
+        if (e.target.closest('[data-setbal]')) return;
+        if (hiddenNow()) requestReveal(); else hideAll();
+      };
       bal.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); bal.click(); } };
     }
     if ($('#bal-setup')) $('#bal-setup').onclick = () => balanceSheet();
     $$('[data-setbal]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); balanceSheet(); }));
-    $('#eye').onclick = () => { if (hiddenNow()) requestReveal(); else hideAll(); };
     $('#to-settings').onclick = () => go('einstellungen');
     $('#to-tx').onclick = () => tabTo('buchungen');
     if ($('#to-plans')) $('#to-plans').onclick = () => tabTo('geplant');
@@ -169,6 +225,7 @@ function requestReveal() {
 function revealAll() {
   revealed = true; manualHide = false;
   render(false);
+  const bc = $('#bal'); if (bc) bc.classList.add('reveal');
   const el = $('#bal [data-count]');
   if (el) countUp(el, +el.dataset.count, 800);
 }
@@ -178,6 +235,96 @@ document.addEventListener('click', (e) => {
   // Versteckter Betrag in einem Knopf (Diagramm, Zeile): der Knopf macht seine normale Aktion
   if (t && !t.parentElement.closest('button, a, [role="button"]')) { e.preventDefault(); e.stopPropagation(); requestReveal(); }
 }, true);
+
+/* ================= Konto / Bar ================= */
+let kKey = null;
+/** Buchungen nach Tagen gruppiert; Umbuchungen zählen je nach Konto rein oder raus */
+function dayGroupsHTML(list, acct) {
+  const sign = (t) => (t.kind === 'transfer' ? (acct ? (acctOf(t) === acct ? -1 : 1) : 0) : t.kind === 'out' ? -1 : 1);
+  const groups = [];
+  list.forEach((t) => { const g = groups[groups.length - 1]; if (g && g.date === t.date) g.items.push(t); else groups.push({ date: t.date, items: [t] }); });
+  let i = 0;
+  return groups.map((g) => {
+    const net = g.items.reduce((s, t) => s + sign(t) * t.amount, 0);
+    return `<section class="card glass pad-s day-card"><h2 class="h2 day-h">${dateLabel(g.date)}<span class="small b ${net >= 0 ? 'pos' : 'neg'}">${money(net, { sign: net >= 0 ? '+' : '-' })}</span></h2>${g.items.map((t) => txRow(t, i++)).join('')}</section>`;
+  }).join('');
+}
+VIEWS.konto = {
+  nav: null,
+  init() { kKey = keyFor('m'); },
+  html(arg) {
+    const acct = arg === 'bar' ? 'bar' : 'online'; const r = rangeOf(kKey);
+    const mine = (t) => acctOf(t) === acct || (t.kind === 'transfer' && (t.to || 'bar') === acct);
+    const list = S.tx.filter((t) => t.date >= r.from && t.date <= r.to && mine(t)).sort((a, b) => b.date.localeCompare(a.date) || (b.ts || 0) - (a.ts || 0));
+    let inn = 0; let out = 0;
+    list.forEach((t) => { if (t.kind === 'transfer') { if (acctOf(t) === acct) out += t.amount; else inn += t.amount; } else if (t.kind === 'out') out += t.amount; else inn += t.amount; });
+    const bal = balanceOf(acct); const isCur = kKey >= keyFor(kKey[0]);
+    return `<div class="page">
+      <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><span class="grow"></span>${eyeBtnHTML()}</div>
+      <section class="card glass kat-hero" style="--c:var(--accent)">
+        ${catIcon({ color: 'var(--accent)', icon: acct === 'bar' ? 'banknote' : 'bank' }, 64)}
+        <h1>${acct === 'bar' ? 'Bar' : 'Konto'}</h1>
+        <div class="small">Stand jetzt</div>
+        <div class="kat-total">${bal === null ? '–' : money(bal, { force: true })}</div>
+        <div class="stat3 inner two"><div><span class="small">Rein</span><span class="b pos">${money(inn, { sign: '+' })}</span></div><div><span class="small">Raus</span><span class="b neg">${money(out, { sign: '-' })}</span></div></div>
+      </section>
+      ${segHTML([['w', 'Woche'], ['m', 'Monat'], ['y', 'Jahr']], kKey[0], 'data-kp', 'aria-label="Zeitraum"')}
+      <div class="month-nav">
+        <button type="button" class="icon-btn sm" id="k-prev" aria-label="Zurück">${svg('back')}</button>
+        <span class="b">${r.label || r.name}</span>
+        <button type="button" class="icon-btn sm" id="k-next" aria-label="Weiter" ${isCur ? 'disabled' : ''}>${svg('next')}</button>
+      </div>
+      <div class="stack">${list.length ? dayGroupsHTML(list, acct) : `<section class="card glass">${emptyHTML(acct === 'bar' ? 'banknote' : 'bank', 'In diesem Zeitraum nichts ' + (acct === 'bar' ? 'bar bezahlt.' : 'über das Konto.'))}</section>`}</div>
+      <button type="button" class="btn ghost" id="k-fix">${svg('edit')}Stand korrigieren</button>
+    </div>`;
+  },
+  mount() {
+    $('#back').onclick = () => goBack();
+    $('#k-prev').onclick = () => { kKey = shiftKey(kKey, -1); render(false); };
+    $('#k-next').onclick = () => { if (kKey < keyFor(kKey[0])) { kKey = shiftKey(kKey, 1); render(false); } };
+    $$('[data-kp]').forEach((b) => b.onclick = () => { if (b.dataset.kp === kKey[0]) return; segMove(b); setTimeout(() => { kKey = keyFor(b.dataset.kp); render(false); }, 150); });
+    $('#k-fix').onclick = () => balanceSheet();
+    bindTxRows($('#view'));
+  }
+};
+/* ================= Monatsbilanz (Plus/Minus verrechnet) ================= */
+VIEWS.bilanz = {
+  nav: null,
+  html(arg) {
+    const key = arg || keyFor('m'); const r = rangeOf(key); const st = stats(r.from, r.to);
+    const res = st.income - st.net; const isCur = key >= keyFor(key[0]);
+    const outs = st.outList.filter((x) => x.gross > 0 || x.refund > 0);
+    const row = (label, v, cls, sign) => `<div class="bil-row"><span>${label}</span><span class="b ${cls}">${money(v, { sign })}</span></div>`;
+    return `<div class="page">
+      <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><h1 class="center">Bilanz</h1>${eyeBtnHTML()}</div>
+      <div class="month-nav">
+        <button type="button" class="icon-btn sm" id="bl-prev" aria-label="Voriger Monat">${svg('back')}</button>
+        <span class="b">${r.label || r.name}</span>
+        <button type="button" class="icon-btn sm" id="bl-next" aria-label="Nächster Monat" ${isCur ? 'disabled' : ''}>${svg('next')}</button>
+      </div>
+      <section class="card glass bil-hero"><span class="small">${res >= 0 ? 'Plus' : 'Minus'}</span><span class="bil-res ${res >= 0 ? 'pos' : 'neg'}">${money(res, { sign: res >= 0 ? '+' : '-' })}</span></section>
+      <section class="card glass pad-s bil-calc">
+        ${row('Einnahmen', st.income, 'pos', '+')}
+        ${row('Ausgaben', st.gross, 'neg', '-')}
+        ${st.refund ? row('Zurückbekommen', st.refund, 'pos', '+') : ''}
+        <div class="bil-row total"><span>${res >= 0 ? 'Plus' : 'Minus'}</span><span class="b ${res >= 0 ? 'pos' : 'neg'}">${money(res, { sign: res >= 0 ? '+' : '-' })}</span></div>
+      </section>
+      <section class="card glass pad-s"><h2 class="h2">Einnahmen <span class="small b pos">${money(st.income, { sign: '+' })}</span></h2>
+        ${st.inList.length ? st.inList.map((x, i) => `<button type="button" class="row cat-row" data-bcat="${x.cat.id}" style="--i:${i}">${catIcon(x.cat, 40)}<span class="grow"><span class="r-title ell">${esc(x.cat.name)}</span></span><span class="b pos">${money(x.net, { sign: '+' })}</span></button>`).join('') : emptyHTML('coins', 'Keine Einnahmen in diesem Monat.')}
+      </section>
+      <section class="card glass pad-s"><h2 class="h2">Ausgaben <span class="small b neg">${money(st.net, { sign: '-' })}</span></h2>
+        ${outs.length ? outs.map((x, i) => `<button type="button" class="row cat-row" data-bcat="${x.cat.id}" style="--i:${i}">${catIcon(x.cat, 40)}<span class="grow"><span class="r-title ell">${esc(x.cat.name)}</span>${x.refund ? `<span class="r-sub">${money(x.gross)} bezahlt · ${money(x.refund)} zurück</span>` : ''}</span><span class="b neg">${money(x.net, { sign: '-' })}</span></button>`).join('') : emptyHTML('cart', 'Keine Ausgaben in diesem Monat.')}
+      </section>
+    </div>`;
+  },
+  mount(arg) {
+    const key = arg || keyFor('m');
+    $('#back').onclick = () => goBack();
+    $('#bl-prev').onclick = () => replaceTo('bilanz/' + shiftKey(key, -1));
+    $('#bl-next').onclick = () => { if (key < keyFor(key[0])) replaceTo('bilanz/' + shiftKey(key, 1)); };
+    $$('[data-bcat]').forEach((b) => b.onclick = () => go('kat/' + b.dataset.bcat + '/' + key));
+  }
+};
 
 /* ================= Buchungen ================= */
 let bKey = keyFor('m'); let bFilter = 'all'; let bQuery = ''; let bSort = 'new';
@@ -208,7 +355,7 @@ VIEWS.buchungen = {
     const isCur = bKey >= keyFor(bKey[0]);
     return `<div class="page">
       <header class="hero"><div class="grow"><div class="sub">Einnahmen & Ausgaben</div><h1>Buchungen</h1></div>
-        <div class="hero-actions"><button type="button" class="icon-btn glass" id="b-import" aria-label="Kontoauszug importieren">${svg('bank')}</button></div></header>
+        <div class="hero-actions">${eyeBtnHTML()}<button type="button" class="icon-btn glass" id="b-import" aria-label="Kontoauszug importieren">${svg('upload')}</button></div></header>
       ${segHTML([['w', 'Woche'], ['m', 'Monat'], ['y', 'Jahr']], bKey[0], 'data-bp', 'aria-label="Zeitraum"')}
       <div class="month-nav">
         <button type="button" class="icon-btn sm" id="b-prev" aria-label="Zurück">${svg('back')}</button>
@@ -258,7 +405,7 @@ VIEWS.details = {
     const maxNet = Math.max(1, ...list.map((x) => Math.max(0, x.net)));
     const nextDisabled = shiftKey(key, 1) > keyFor(key[0]);
     return `<div class="page">
-      <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><h1 class="center">${isIn ? 'Einnahmen' : 'Ausgaben'}</h1><span class="spacer"></span></div>
+      <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><h1 class="center">${isIn ? 'Einnahmen' : 'Ausgaben'}</h1>${eyeBtnHTML()}</div>
       ${segHTML([['w', 'Woche'], ['m', 'Monat'], ['y', 'Jahr']], key[0], 'data-dt')}
       <div class="month-nav">
         <button type="button" class="icon-btn sm" id="d-prev" aria-label="Früher">${svg('back')}</button>
@@ -306,10 +453,10 @@ VIEWS.kat = {
       .sort((a, b) => b.date.localeCompare(a.date) || (b.ts || 0) - (a.ts || 0));
     const gross = list.filter((t) => t.kind !== 'refund').reduce((s, t) => s + t.amount, 0);
     const back = list.filter((t) => t.kind === 'refund').reduce((s, t) => s + t.amount, 0);
-    const budget = c.kind === 'out' && r.type === 'm' ? c.budget : 0;
+    const budget = c.kind === 'out' && r.type === 'm' ? budgetFor(c, key ? key.slice(1) : curMonth()) : 0;
     const openBacks = S.plans.filter((p) => p.kind === 'refund' && p.cat === catId && refundLeft(p) > 0);
     return `<div class="page">
-      <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><span class="grow"></span>
+      <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><span class="grow"></span>${eyeBtnHTML()}
         <button type="button" class="icon-btn glass" id="k-edit" aria-label="Kategorie bearbeiten">${svg('edit')}</button></div>
       <section class="card glass kat-hero" style="--c:${c.color}">
         ${catIcon(c, 64)}
@@ -351,10 +498,10 @@ VIEWS.auswertung = {
     const result = ys.income - ys.net;
     const items = ys.outList.filter((x) => x.net > 0).map((x) => ({ cat: x.cat, value: x.net }));
     const cm = rangeOf(keyFor('m')); const cs = stats(cm.from, cm.to);
-    const budgets = catsOf('out').filter((c) => c.budget > 0).map((c) => ({ c, used: Math.max(0, ((cs.outList.find((x) => x.cat.id === c.id) || {}).net) || 0) }));
+    const budgets = catsOf('out').filter((c) => c.budget > 0).map((c) => ({ c, b: budgetFor(c), used: Math.max(0, ((cs.outList.find((x) => x.cat.id === c.id) || {}).net) || 0) }));
     const isCurYear = y === todayStr().slice(0, 4);
     return `<div class="page">
-      <header class="hero"><div class="grow"><div class="sub">Dein Jahr in Zahlen</div><h1>Auswertung</h1></div></header>
+      <header class="hero"><div class="grow"><div class="sub">Dein Jahr in Zahlen</div><h1>Auswertung</h1></div><div class="hero-actions">${eyeBtnHTML()}</div></header>
       <div class="month-nav">
         <button type="button" class="icon-btn sm" id="y-prev" aria-label="Voriges Jahr">${svg('back')}</button>
         <span class="b">${y}</span>
@@ -385,11 +532,11 @@ VIEWS.auswertung = {
       <section class="card glass pad-s">
         <h2 class="h2">Budgets ·${MONTHS[+curMonth().slice(5) - 1]} <button type="button" class="link" id="y-budgets">Ändern ${svg('next')}</button></h2>
         ${budgets.length ? budgets.map((b, i) => {
-    const p = Math.round(b.used / b.c.budget * 100); const over = b.used > b.c.budget;
+    const p = b.b > 0 ? Math.round(b.used / b.b * 100) : 100; const over = b.used > b.b; const carry = b.b - b.c.budget;
     return `<div class="row budget-row" style="--i:${i}">${catIcon(b.c, 40)}<span class="grow">
-            <span class="between"><span class="r-title">${esc(b.c.name)}</span><span class="small b ${over ? 'neg' : ''}">${money(b.used)} von ${money(b.c.budget)}</span></span>
+            <span class="between"><span class="r-title">${esc(b.c.name)}</span><span class="small b ${over ? 'neg' : ''}">${money(b.used)} von ${money(b.b)}</span></span>
             <span class="bar"><i style="width:${clamp(p, 0, 100)}%;background:${over ? 'var(--neg)' : b.c.color}"></i></span>
-            <span class="r-sub ${over ? 'neg' : ''}">${over ? money(b.used - b.c.budget) + ' drüber' : 'noch ' + money(b.c.budget - b.used) + ' frei'}</span></span></div>`;
+            <span class="r-sub ${over ? 'neg' : ''}">${over ? money(b.used - b.b) + ' drüber' : 'noch ' + money(b.b - b.used) + ' frei'}${b.c.roll && carry ? ` · ${svg('repeat')} ${carry > 0 ? money(carry, { sign: '+' }) : money(-carry, { sign: '-' })} aus dem Vormonat` : ''}</span></span></div>`;
   }).join('') : emptyHTML('target', 'Noch keine Budgets. Lege fest, wie viel du pro Monat für eine Kategorie ausgeben willst.', '<button type="button" class="btn small-btn" id="y-budgets2">Budget festlegen</button>')}
       </section>
     </div>`;
@@ -482,7 +629,7 @@ VIEWS.geplant = {
     const done = doneList();
     return `<div class="page">
       <header class="hero"><div class="grow"><div class="sub">Kommt noch</div><h1>Geplant</h1></div>
-        <div class="hero-actions"><button type="button" class="icon-btn glass primary" id="p-add" aria-label="Neue geplante Buchung">${svg('plus')}</button></div></header>
+        <div class="hero-actions">${eyeBtnHTML()}<button type="button" class="icon-btn glass primary" id="p-add" aria-label="Neue geplante Buchung">${svg('plus')}</button></div></header>
       ${gpSegHTML('geplant')}
       <section class="card glass forecast">
         <div class="fc-col"><span class="small">Jetzt</span><span class="b">${bal === null ? '–' : money(bal, { force: true })}</span></div>
