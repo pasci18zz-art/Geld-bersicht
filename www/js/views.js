@@ -564,30 +564,49 @@ VIEWS.auswertung = {
 function planRowHTML(p, i, compact) {
   const c = catById(p.cat); const isIn = p.kind !== 'out';
   const n = p.date ? daysBetween(todayStr(), p.date) : 0;
+  const what = p.kind === 'refund' ? refundWhat(p).title : (p.title || '');
   return `<div class="plan${compact ? ' compact' : ' card glass'}${n < 0 ? ' late' : ''}" data-plan="${p.id}" style="--i:${i}">
-    ${catIcon(c, 42)}
+    ${compact === 'group' ? '' : catIcon(c, 42)}
     <div class="grow">
       <div class="r-title ell">${p.kind === 'refund' ? (p.payee ? esc(p.payee) : 'Rückzahlung') : esc(p.title || c.name)}</div>
-      <div class="r-sub">${p.kind === 'refund' ? `${svg('undo')} ${esc(c.name)} · ` : p.payee ? (isIn ? 'von ' : 'an ') + esc(p.payee) + ' · ' : ''}<span class="due">${dueLabel(p.date)}</span>${p.repeat === 'monthly' ? ` · <span class="tag-mini">${svg('repeat')}monatlich</span>` : ''}</div>
+      <div class="r-sub">${p.kind === 'refund' ? (what && what !== c.name ? esc(what) + ' · ' : '') : p.payee ? (isIn ? 'von ' : 'an ') + esc(p.payee) + ' · ' : ''}<span class="due">${dueLabel(p.date)}</span>${p.repeat === 'monthly' ? ` · <span class="tag-mini">${svg('repeat')}monatlich</span>` : ''}${p.paid ? ` · ${eur(p.paid)} schon ${isIn ? 'bekommen' : 'bezahlt'}` : ''}</div>
     </div>
     <div class="plan-side">
-      <span class="r-amt ${isIn ? 'pos' : 'neg'}">${money(p.kind === 'refund' ? refundLeft(p) : p.amount, { sign: isIn ? '+' : '-' })}</span>
+      <span class="r-amt ${isIn ? 'pos' : 'neg'}">${money(planLeft(p), { sign: isIn ? '+' : '-' })}</span>
       <div class="plan-btns">
-        ${compact ? '' : `<button type="button" class="pbtn more" data-pmore="${p.id}" aria-label="Mehr">${svg('dots')}</button>`}
+        ${compact === true ? '' : `<button type="button" class="pbtn more" data-pmore="${p.id}" aria-label="Mehr">${svg('dots')}</button>`}
         <button type="button" class="pbtn ok" data-pok="${p.id}" aria-label="${esc(p.title || c.name)} bestätigen">${svg('check')}<span>${isIn ? 'Erhalten' : 'Bezahlt'}</span></button>
       </div>
     </div>
   </div>`;
 }
-/** Geplante Buchung jetzt buchen (innerhalb von commit aufrufen) */
+/** Geplante Buchung jetzt ganz buchen (innerhalb von commit aufrufen) */
 function bookPlan(p) {
-  const t = { id: uid(), kind: p.kind, amount: p.kind === 'refund' ? refundLeft(p) : p.amount, cat: p.cat, title: p.title || (p.kind === 'refund' ? 'Rückzahlung' : ''), payee: p.payee || '', date: todayStr(), ts: Date.now(), planId: p.id, acct: p.acct || (p.kind === 'refund' ? 'bar' : 'online'), planDue: p.date || null, planSnap: planSnap(p) };
+  const t = { id: uid(), kind: p.kind, amount: planLeft(p), cat: p.cat, title: p.title || (p.kind === 'refund' ? 'Rückzahlung' : ''), payee: p.payee || '', date: todayStr(), ts: Date.now(), planId: p.id, acct: p.acct || (p.kind === 'refund' ? 'bar' : 'online'), planDue: p.date || null, planSnap: planSnap(p) };
   if (p.kind === 'refund') t.month = p.month || curMonth();
   if (p.lines) t.lines = p.lines;
   if (p.backs) { t.backs = p.backs; S.plans.forEach((x) => { if (x.fromId === p.id) x.fromId = t.id; }); }
   S.tx.push(t);
-  if (p.repeat === 'monthly') { p.date = nextMonthDate(p.date); while (p.date <= todayStr()) p.date = nextMonthDate(p.date); }
+  if (p.repeat === 'monthly') { delete p.paid; p.date = nextMonthDate(p.date); while (p.date <= todayStr()) p.date = nextMonthDate(p.date); }
   else S.plans = S.plans.filter((x) => x.id !== p.id);
+}
+/** Einen Betrag auf mehrere geplante Buchungen verteilen, älteste zuerst (auch Teilbeträge) */
+function payPlans(list, amount, acct) {
+  let rest = amount;
+  list.forEach((p0) => {
+    const p = S.plans.find((x) => x.id === p0.id); if (!p || rest <= 0) return;
+    const take = Math.min(rest, planLeft(p)); if (take <= 0) return;
+    if (take === planLeft(p) && !p.paid) { if (acct) p.acct = acct; bookPlan(p); rest -= take; return; }
+    const t = { id: uid(), kind: p.kind, amount: take, cat: p.cat, title: p.title || (p.kind === 'refund' ? 'Rückzahlung' : ''), payee: p.payee || '', date: todayStr(), ts: Date.now(), planId: p.id, acct: acct || p.acct || (p.kind === 'refund' ? 'bar' : 'online'), planDue: p.date || null, planSnap: planSnap(p) };
+    if (p.kind === 'refund') t.month = p.month || curMonth();
+    S.tx.push(t);
+    rest -= take; p.paid = (p.paid || 0) + take;
+    if (p.paid >= p.amount) {
+      if (p.repeat === 'monthly') { delete p.paid; p.date = nextMonthDate(p.date); while (p.date <= todayStr()) p.date = nextMonthDate(p.date); }
+      else p.gone = true;
+    }
+  });
+  S.plans = S.plans.filter((p) => !p.gone);
 }
 function confirmPlan(id, btn) {
   const p = S.plans.find((x) => x.id === id); if (!p) return;
@@ -602,12 +621,14 @@ function confirmPlan(id, btn) {
 function planMoreSheet(id) {
   const p = S.plans.find((x) => x.id === id); if (!p) return;
   openSheet(`<h2>${esc(p.title || catById(p.cat).name)}</h2>
-    <p class="muted" style="margin:0">${dueLabel(p.date)} · ${eur(p.amount)}</p>
+    <p class="muted" style="margin:0">${dueLabel(p.date)} · ${eur(planLeft(p))}${p.paid ? ' offen' : ''}</p>
+    <button type="button" class="btn ghost" id="pm-part">${svg('coins')}${p.kind === 'out' ? 'Teilbetrag bezahlt' : 'Teilbetrag bekommen'}</button>
     <button type="button" class="btn ghost" id="pm-edit">${svg('edit')}Bearbeiten</button>
     ${p.date ? `<button type="button" class="btn ghost" id="pm-later">${svg('clock')}Eine Woche später</button>` : ''}
     ${p.repeat === 'monthly' ? `<button type="button" class="btn ghost" id="pm-skip">${svg('next')}Diesmal überspringen</button>` : ''}
     <button type="button" class="btn danger" id="pm-del">${svg('trash')}${p.repeat === 'monthly' ? 'Ganz löschen' : 'Fällt weg – löschen'}</button>`,
   (el) => {
+    $('#pm-part', el).onclick = () => { closeSheet(); setTimeout(() => paySheet(p.title || catById(p.cat).name, [p], catIcon(catById(p.cat), 48)), 260); };
     $('#pm-edit', el).onclick = () => go('neu/p' + id);
     if ($('#pm-later', el)) $('#pm-later', el).onclick = () => { closeSheet(); commit('Um eine Woche verschoben', () => { p.date = addDays(p.date, 7); }); };
     if ($('#pm-skip', el)) $('#pm-skip', el).onclick = () => { closeSheet(); commit('Diesmal übersprungen', () => { p.date = nextMonthDate(p.date); }); };
@@ -623,10 +644,21 @@ function bindPlanRows(root = document) {
     else go('neu/p' + c.dataset.plan);
   }));
 }
+/** Geplant nach Kategorie (und Richtung) zusammengefasst – in der Reihenfolge der nächsten Fälligkeit */
+let gpOpen = new Set();
+function planGroups() {
+  const map = new Map();
+  S.plans.filter((p) => planLeft(p) > 0).sort(planOrder).forEach((p) => {
+    const dir = p.kind === 'out' ? 'out' : 'in'; const k = p.cat + '|' + dir;
+    if (!map.has(k)) map.set(k, { key: k, cat: catById(p.cat), dir, plans: [], left: 0 });
+    const g = map.get(k); g.plans.push(p); g.left += planLeft(p);
+  });
+  return [...map.values()];
+}
 VIEWS.geplant = {
   nav: 'geplant',
   html() {
-    const list = S.plans.filter((p) => p.kind !== 'refund' || refundLeft(p) > 0).sort(planOrder);
+    const groups = planGroups();
     const bal = balance(); const sum = planSum();
     const done = doneList();
     return `<div class="page">
@@ -638,7 +670,19 @@ VIEWS.geplant = {
         <span class="fc-arrow">${svg('next')}</span>
         <div class="fc-col"><span class="small">Wenn alles gebucht ist</span><span class="b ${bal !== null && bal + sum < 0 ? 'neg' : ''}">${bal === null ? money(sum, { sign: sum >= 0 ? '+' : '-' }) : money(bal + sum, { force: true })}</span></div>
       </section>
-      ${list.length ? `<div class="stack plan-list">${list.map((p, i) => planRowHTML(p, i, false)).join('')}</div>`
+      ${groups.length ? `<div class="stack gp-list">${groups.map((g, gi) => { const open = gpOpen.has(g.key); const first = g.plans[0]; const late = first.date && first.date < todayStr();
+        return `<section class="card glass gp-group${open ? ' open' : ''}" data-gkey="${g.key}" style="--i:${gi}">
+        <button type="button" class="gp-head" data-gtoggle="${g.key}" aria-expanded="${open}">
+          ${catIcon(g.cat, 44)}
+          <span class="grow"><span class="r-title ell">${esc(g.cat.name)}</span><span class="r-sub${late ? ' neg' : ''}">${g.plans.length} ${g.plans.length === 1 ? 'Eintrag' : 'Einträge'} · ${g.dir === 'in' ? 'bekommst du' : 'zahlst du'} · ${dueLabel(first.date)}</span></span>
+          <span class="gp-sum ${g.dir === 'in' ? 'pos' : 'neg'}">${money(g.left, { sign: g.dir === 'in' ? '+' : '-' })}</span>
+          <span class="chev">${svg('next')}</span>
+        </button>
+        <div class="gp-body"><div>
+          ${g.plans.map((p, i) => planRowHTML(p, i, 'group')).join('')}
+          <button type="button" class="btn ghost gp-pay" data-gpay="${g.key}">${svg('coins')}${g.dir === 'in' ? 'Bekommen eintragen' : 'Bezahlt eintragen'}</button>
+        </div></div>
+      </section>`; }).join('')}</div>`
     : `<section class="card glass">${emptyHTML('calendar', 'Nichts geplant.<br>Trag ein, was noch kommt – zum Beispiel Geld vom Förderkurs.', '<button type="button" class="btn small-btn" id="p-add2">Geplante Buchung anlegen</button>')}</section>`}
       ${done.length ? `<section class="card glass pad-s done-box${doneOpen ? ' open' : ''}" id="done-box">
         <button type="button" class="done-head" id="done-toggle" aria-expanded="${doneOpen}">${svg('check')}<span class="grow">Erledigt <span class="small">· letzte 7 Tage</span></span><span class="count">${done.length}</span><span class="chev">${svg('next')}</span></button>
@@ -650,6 +694,12 @@ VIEWS.geplant = {
     bindGpSeg();
     const add = () => go('neu/plan-out');
     $('#p-add').onclick = add; if ($('#p-add2')) $('#p-add2').onclick = add;
+    $$('[data-gtoggle]').forEach((b) => b.onclick = () => {
+      const k = b.dataset.gtoggle; const sec = b.closest('.gp-group');
+      if (gpOpen.has(k)) gpOpen.delete(k); else gpOpen.add(k);
+      sec.classList.toggle('open', gpOpen.has(k)); b.setAttribute('aria-expanded', gpOpen.has(k)); vibrate(6);
+    });
+    $$('[data-gpay]').forEach((b) => b.onclick = () => { const g = planGroups().find((x) => x.key === b.dataset.gpay); if (g) paySheet(g.cat.name, g.plans, catIcon(g.cat, 48)); });
     if ($('#done-toggle')) $('#done-toggle').onclick = () => { doneOpen = !doneOpen; $('#done-box').classList.toggle('open', doneOpen); $('#done-toggle').setAttribute('aria-expanded', doneOpen); };
     $$('[data-undo]').forEach((b) => b.onclick = () => restorePlan(b.dataset.undo));
     $$('[data-dhide]').forEach((b) => b.onclick = () => { const row = b.closest('.done-row'); row.classList.add('gone'); setTimeout(() => commit('Aus der Liste entfernt', () => { const t = S.tx.find((x) => x.id === b.dataset.dhide); if (t) t.doneHidden = true; }), motionOn() ? 260 : 0); });
@@ -677,7 +727,7 @@ function restorePlan(txId) {
     const due = t.planDue !== undefined ? t.planDue : t.date;
     const p = S.plans.find((x) => x.id === t.planId);
     // Automatische Monatsbuchung: nur dieses Mal als einmalige, manuelle Buchung zurücklegen
-    if (p && t.kind === 'refund') { p.paid = Math.max(0, (p.paid || 0) - t.amount); return; }
+    if (p && (p.paid || 0) > 0 && (t.kind === 'refund' || t.planDue === p.date)) { p.paid = Math.max(0, p.paid - t.amount); if (!p.paid) delete p.paid; return; }
     if (p && !(p.auto && p.repeat === 'monthly')) { if (due && due < p.date) p.date = due; return; }
     const sn = t.planSnap || { kind: t.kind, amount: t.amount, cat: t.cat, title: t.title, payee: t.payee, acct: acctOf(t), repeat: 'none' };
     S.plans.push(Object.assign({ id: p ? uid() : t.planId, date: due }, sn, p ? { repeat: 'none' } : {}, { auto: false }));
@@ -913,8 +963,9 @@ function metaHTML() {
   const b = (id, icon, val, label, extra = '') => `<button type="button" class="ib glass${val ? ' filled' : ''}${F.open === id ? ' open' : ''}" data-mo="${id}" aria-label="${label}${val ? ': ' + esc(val) : ''}" ${extra}>${svg(icon)}${val ? `<span>${esc(val)}</span>` : ''}</button>`;
   const btns = [];
   if (F.kind !== 'transfer') btns.push(b('who', F.kind === 'out' ? 'send' : 'people', F.payee, F.kind === 'out' ? 'An wen' : 'Von wem'));
+  const wofuer = fIsPlan() && (F.kind === 'out' || F.kind === 'in');
   if (F.kind === 'refund') btns.push(b('month', 'clock', F.month === curMonth() ? '' : MONTHS_S[+F.month.slice(5) - 1], 'Zählt für Monat'));
-  else btns.push(b('title', 'tag', F.title, 'Bezeichnung'));
+  else if (!wofuer) btns.push(b('title', 'tag', F.title, 'Bezeichnung'));
   btns.push(b('date', F.repeat ? 'repeat' : 'calendar', fDateShort(), fIsPlan() ? 'Fällig am' : 'Datum'));
   const acctLabel = F.kind === 'transfer' ? (F.acct === 'online' ? '→ Bar' : '→ Konto') : (F.acct === 'bar' ? 'Bar' : 'Online');
   btns.push(`<button type="button" class="ib glass filled acct" id="f-acct" aria-label="${F.kind === 'transfer' ? (F.acct === 'online' ? 'Vom Konto ins Bargeld' : 'Vom Bargeld aufs Konto') : 'Konto: ' + acctLabel}">${svg(F.acct === 'bar' ? 'banknote' : 'bank')}<span>${acctLabel}</span></button>`);
@@ -934,7 +985,8 @@ function metaHTML() {
       <label class="chip pick-date">${svg('calendar')}Anderes<input type="date" id="f-date" value="${F.date || ''}" ${isPlan ? '' : `max="${t}"`} aria-label="Datum wählen"></label>
       ${isPlan && F.kind !== 'refund' ? `<button type="button" class="chip${F.repeat ? ' on' : ''}" id="f-repeat" aria-pressed="${F.repeat}">${svg('repeat')}Jeden Monat</button>` : ''}</div></div>`;
   }
-  return `<div class="irow">${btns.join('')}</div>${panel}`;
+  const wf = wofuer ? `<label class="field glass wofuer">${svg('tag')}<span class="sr">Wofür?</span><input id="f-wofuer" placeholder="Wofür ist das?" value="${esc(F.title)}" maxlength="60" autocomplete="off"></label>` : '';
+  return `${wf}<div class="irow">${btns.join('')}</div>${panel}`;
 }
 function refreshMeta(focusId) {
   const m = $('#f-meta'); if (!m) return;
@@ -960,6 +1012,7 @@ function bindMeta() {
     p.addEventListener('blur', () => setTimeout(() => { if (F.open === 'who' && document.activeElement !== p) { applyRule(); close(); } }, 150));
     fill();
   }
+  if ($('#f-wofuer')) $('#f-wofuer').addEventListener('input', (e) => { F.title = e.target.value; });
   const ti = $('#f-title');
   if (ti) {
     ti.addEventListener('input', () => { F.title = ti.value; });

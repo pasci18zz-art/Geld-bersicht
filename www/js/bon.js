@@ -2,8 +2,14 @@
 'use strict';
 
 /* ================= Was ist neu ================= */
-const APP_VERSION = '3.8';
+const APP_VERSION = '3.9';
 const CHANGELOG = [
+  { v: '3.9', title: 'Geplant nach Kategorien', items: [
+    ['calendar', 'Nach Kategorien sortiert', 'Geplant fasst alles pro Kategorie zusammen, mit Gesamtbetrag. Antippen klappt die einzelnen Einträge auf.'],
+    ['coins', 'Betrag für die ganze Kategorie', '„Bekommen“ oder „Bezahlt eintragen“ verteilt den Betrag auf die Einträge, ältester zuerst. Teilbeträge gehen auch, der Rest bleibt offen.'],
+    ['tag', 'Wofür?', 'Beim Planen von Ausgaben und Einnahmen steht das Feld „Wofür ist das?“ immer direkt da.'],
+    ['wheel', 'Neues Freizeit-Symbol', 'Ein Riesenrad statt dem Controller.']
+  ] },
   { v: '3.8', title: 'Widget, Rückblick & mehr', items: [
     ['home', 'Widget mit Milchglas', 'Kontostand, Konto, Bar und dein Monat auf dem Startbildschirm. Zu deinen Verstecken-Zeiten ist es verdeckt. Glas-Hintergrund in den Einstellungen → Widget.'],
     ['chart', 'Monatsrückblick', 'In der Auswertung für jeden Monat: Ergebnis, Vergleich zum Vormonat, wofür am meisten, größte Ausgabe, Budgets. Am Monatsanfang gibt es eine Mitteilung.'],
@@ -365,33 +371,29 @@ VIEWS.offen = {
   }
 };
 /** Geld bekommen – auch Teilbeträge; älteste Einträge werden zuerst abgehakt */
-function receiveSheet(name, plans) {
-  const list = plans.slice(); const left = list.reduce((s, p) => s + refundLeft(p), 0);
-  let acct = 'bar';
+function receiveSheet(name, plans) { paySheet(name, plans, avatarOf(name, 48), 'Von ' + name + ' bekommen'); }
+/** Betrag eintragen, der bezahlt oder zurückgekommen ist – wird auf die Einträge verteilt, ältester zuerst */
+function paySheet(name, plans, iconHTML, heading) {
+  const list = plans.slice(); const left = list.reduce((s, p) => s + planLeft(p), 0);
+  const isIn = list.some((p) => p.kind !== 'out');
+  let acct = isIn ? (list.every((p) => p.kind === 'refund') ? 'bar' : (list[0].acct || 'online')) : (list[0].acct || 'online');
   openSheet('<div id="rc-body"></div>', (el) => {
     const draw = () => {
-      $('#rc-body', el).innerHTML = `<div class="of-head">${avatarOf(name, 48)}<span class="grow"><h2 style="margin:0">Von ${esc(name)} bekommen</h2><span class="small">offen ${eur(left)}</span></span></div>
+      $('#rc-body', el).innerHTML = `<div class="of-head">${iconHTML || ''}<span class="grow"><h2 style="margin:0">${esc(heading || (isIn ? name + ': bekommen' : name + ': bezahlt'))}</h2><span class="small">offen ${eur(left)} · ${list.length} ${list.length === 1 ? 'Eintrag' : 'Einträge'}</span></span></div>
+        ${list.length > 1 ? `<div class="rc-list">${list.map((p) => `<div class="rc-li"><span class="ell">${esc(p.kind === 'refund' ? (p.payee || 'Rückzahlung') + (refundWhat(p).title ? ' · ' + refundWhat(p).title : '') : (p.title || catById(p.cat).name))}</span><span class="b">${eur(planLeft(p))}</span></div>`).join('')}</div>` : ''}
         <label class="field glass amt-field">${svg('coins')}<span class="sr">Betrag</span><input id="rc-amt" inputmode="decimal" value="${centsToInput(left)}" autocomplete="off" enterkeyhint="done"><span class="unit">€</span></label>
         <div class="chips">${[[left, 'Alles'], [Math.round(left / 2), 'Hälfte']].map(([v, l]) => `<button type="button" class="chip" data-rcv="${v}">${l} · ${eur(v)}</button>`).join('')}</div>
         ${segHTML([['bar', 'Bar'], ['online', 'Online']], acct, 'data-rca', 'aria-label="Bar oder online"')}
-        <button type="button" class="btn" id="rc-ok">${svg('check')}Bekommen</button>`;
+        <button type="button" class="btn" id="rc-ok">${svg('check')}${isIn ? 'Bekommen' : 'Bezahlt'}</button>`;
       $$('[data-rcv]', el).forEach((b) => b.onclick = () => { $('#rc-amt', el).value = centsToInput(+b.dataset.rcv); });
       $$('[data-rca]', el).forEach((b) => b.onclick = () => { segMove(b); acct = b.dataset.rca; });
       $('#rc-ok', el).onclick = () => {
         const amt = Math.min(left, parseEur($('#rc-amt', el).value));
         if (!(amt > 0)) { $('#rc-amt', el).focus(); return; }
+        const r = $('#rc-ok', el).getBoundingClientRect();
         closeSheet();
-        const r = $('#rc-ok', el).getBoundingClientRect(); burst(r.left + r.width / 2, r.top, ['var(--pos)', '#F2C14E', '#2F6FD6']); vibrate(20);
-        commit(`${eur(amt)} von ${name} bekommen${amt < left ? ` · noch ${eur(left - amt)} offen` : ''}`, () => {
-          let rest = amt;
-          list.forEach((p0) => {
-            const p = S.plans.find((x) => x.id === p0.id); if (!p || rest <= 0) return;
-            const take = Math.min(rest, refundLeft(p)); if (take <= 0) return;
-            S.tx.push({ id: uid(), kind: 'refund', amount: take, cat: p.cat, title: 'Rückzahlung', payee: p.payee || '', date: todayStr(), ts: Date.now(), acct, month: p.month || curMonth(), planId: p.id, planDue: null, planSnap: planSnap(p) });
-            p.paid = (p.paid || 0) + take; rest -= take;
-          });
-          S.plans = S.plans.filter((p) => !(p.kind === 'refund' && refundLeft(p) <= 0));
-        });
+        burst(r.left + r.width / 2, r.top, isIn ? ['var(--pos)', '#F2C14E', '#2F6FD6'] : undefined); vibrate(20);
+        commit(`${eur(amt)} ${isIn ? 'bekommen' : 'bezahlt'}${amt < left ? ` · noch ${eur(left - amt)} offen` : ''}`, () => payPlans(list, amt, acct));
       };
     };
     draw();

@@ -91,6 +91,7 @@ const I = {
   enter: '<path d="M20 5v7a3 3 0 0 1-3 3H5"/><path d="m9 11-4 4 4 4"/>',
   receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
   up: '<path d="m6 15 6-6 6 6"/>',
+  wheel: '<circle cx="12" cy="10" r="6.5"/><path d="M12 3.5v13M5.5 10h13M7.4 5.4l9.2 9.2M16.6 5.4l-9.2 9.2" stroke-width="1.4"/><circle cx="12" cy="10" r="1.6"/><path d="M9 21l3-5 3 5M6.5 21h11"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
   gear: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
@@ -176,7 +177,7 @@ const I = {
 };
 const svg = (name, extra = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" ${extra}>${I[name] || I.tag}</svg>`;
 /** Symbole, die man für Kategorien auswählen kann */
-const PICK_ICONS = ['cart', 'basket', 'bag', 'package', 'can', 'bolt', 'fuel', 'car', 'bus', 'bike', 'ticket', 'gamepad', 'music', 'film', 'tv', 'phone',
+const PICK_ICONS = ['cart', 'basket', 'bag', 'package', 'can', 'bolt', 'fuel', 'car', 'bus', 'bike', 'ticket', 'wheel', 'gamepad', 'music', 'film', 'tv', 'phone',
   'wifi', 'repeat', 'shirt', 'shoe', 'burger', 'coffee', 'drink', 'pizza', 'croissant', 'gift', 'piggy', 'coins', 'wallet', 'banknote', 'book', 'cap',
   'school', 'pencil', 'briefcase', 'heart', 'pill', 'dumbbell', 'scissors', 'paw', 'plane', 'home', 'star', 'sparkle', 'tag', 'dots', 'monster', 'flag'];
 const PRODUCT_ICONS = ['croissant', 'apfel', 'stange', 'schnecke', 'pizza', 'brezel', 'kbrezel', 'broetchen', 'can', 'drink', 'snack'];
@@ -192,7 +193,7 @@ function defaultCats() {
     { id: 'c_amazon', kind: 'out', name: 'Amazon', icon: 'package', color: '#E8902E', budget: 0 },
     { id: 'c_monster', kind: 'out', name: 'Monster', icon: 'can', color: '#5FAE3A', budget: 0 },
     { id: 'c_tanken', kind: 'out', name: 'Tanken', icon: 'fuel', color: '#E0533F', budget: 0 },
-    { id: 'c_freizeit', kind: 'out', name: 'Freizeit', icon: 'gamepad', color: '#8E63D6', budget: 0 },
+    { id: 'c_freizeit', kind: 'out', name: 'Freizeit', icon: 'wheel', color: '#8E63D6', budget: 0 },
     { id: 'c_abos', kind: 'out', name: 'Abos & Handy', icon: 'repeat', color: '#2A9D96', budget: 0 },
     { id: 'c_kleidung', kind: 'out', name: 'Kleidung', icon: 'shirt', color: '#D35D97', budget: 0 },
     { id: 'c_sonst', kind: 'out', name: 'Sonstiges', icon: 'dots', color: '#8792A6', budget: 0 },
@@ -314,7 +315,7 @@ function normalize(o) {
     });
     s.settings.debts = false;
   }
-  s.cats.forEach((c) => { if (c.id === 'c_monster' && c.icon === 'can') c.icon = 'monster'; });
+  s.cats.forEach((c) => { if (c.id === 'c_monster' && c.icon === 'can') c.icon = 'monster'; if (c.id === 'c_freizeit' && c.icon === 'gamepad') c.icon = 'wheel'; });
   if (!s.cats.some((c) => c.kind === 'out')) s.cats = s.cats.concat(d.cats.filter((c) => c.kind === 'out'));
   if (!s.cats.some((c) => c.kind === 'in')) s.cats = s.cats.concat(d.cats.filter((c) => c.kind === 'in'));
   return s;
@@ -483,9 +484,11 @@ function budgetFor(c, m = curMonth()) {
   for (let k = c.rollFrom; k < m && guard++ < 120; k = addMonth(k, 1)) carry = c.budget + carry - usedIn(c.id, k);
   return c.budget + carry;
 }
-const planSum = () => S.plans.reduce((s, p) => s + (p.kind === 'refund' ? refundLeft(p) : p.kind === 'out' ? -p.amount : p.amount), 0);
+const planSum = () => S.plans.reduce((s, p) => s + (p.kind === 'out' ? -planLeft(p) : planLeft(p)), 0);
 /** Offene Rückzahlung: was davon noch fehlt (Teilbeträge zählen) */
 const refundLeft = (p) => Math.max(0, p.amount - (p.paid || 0));
+/** Was von einer geplanten Buchung noch offen ist (Teilbeträge zählen) */
+const planLeft = refundLeft;
 /** Geplant sortieren: nach Datum, offene Rückzahlungen („kommt noch“, ohne Datum) ans Ende */
 const planOrder = (a, b) => (a.date || '9999').localeCompare(b.date || '9999');
 
