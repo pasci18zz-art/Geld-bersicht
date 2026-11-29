@@ -1,6 +1,7 @@
 package de.pasci.geld;
 
 import android.content.Intent;
+import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Base64;
@@ -13,14 +14,27 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(ShareInPlugin.class);
         registerPlugin(BonOcrPlugin.class);
+        registerPlugin(GeldWidgetPlugin.class);
         super.onCreate(savedInstanceState);
         readShared(getIntent());
+        fromWidget(getIntent());
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         readShared(intent);
+        fromWidget(intent);
+    }
+
+    /** Beim Antippen des Widgets meldet der Launcher dessen Position: damit sitzt das Milchglas genau. */
+    private void fromWidget(Intent intent) {
+        if (intent == null || !intent.hasExtra(GeldWidget.EXTRA_WIDGET)) return;
+        int id = intent.getIntExtra(GeldWidget.EXTRA_WIDGET, -1);
+        Rect r = intent.getSourceBounds();
+        if (id < 0 || r == null) return;
+        WidgetGlass.saveBounds(this, id, r);
+        new Thread(() -> GeldWidget.updateAll(getApplicationContext())).start();
     }
 
     /** „Teilen → Geld“: Bild lesen und als data-URL bereitlegen (die App holt es beim Öffnen ab) */

@@ -229,7 +229,7 @@ function defaults() {
       hideWin: { 1: [['07:45', '15:30']], 2: [['07:45', '15:30']], 3: [['07:45', '15:30']], 4: [['07:45', '15:30']], 5: [['07:45', '13:15']] },
       revealBio: true,
       lock: false, lockDelay: 60,                // App-Sperre mit Fingerabdruck, nach … Sekunden weg
-      remind: true, remindTime: '09:00',         // Erinnerung an fällige geplante Buchungen
+      remind: true, remindTime: '09:00', monthRecap: true,         // Erinnerung an fällige geplante Buchungen
       backupEvery: 0,                            // Backup-Erinnerung: 0 = aus, 7 = wöchentlich, 30 = monatlich
       startBalance: null, startDate: null, startTs: 0,   // Konto (online)
       cashStart: null, cashDate: null, cashTs: 0,        // Bargeld
@@ -343,14 +343,16 @@ function load() {
   return freshState();
 }
 /** Erster Start: im Browser/Artefakt mit Beispieldaten, in der App leer */
+/** Erster Start: leer, mit Willkommen (Beispieldaten nur über „Demo ansehen“) */
 function freshState() {
   const s = defaults();
-  if (!isNative()) { seedDemo(s); }
+  s.settings.welcome = true;
   return s;
 }
 function save() {
   if (!store.set(KEY, JSON.stringify(S))) { toast('Speichern hat nicht geklappt – Speicher voll?'); return false; }
   if (typeof syncNotifications === 'function') syncNotifications();
+  if (typeof syncWidget === 'function') syncWidget();
   return true;
 }
 

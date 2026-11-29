@@ -33,6 +33,14 @@
         </activity>
 
 
+        <!-- Widget auf dem Startbildschirm -->
+        <receiver android:name=".GeldWidget" android:label="@string/widget_label" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/geld_widget_info" />
+        </receiver>
+
         <service
             android:name=".TileAdd"
             android:exported="true"

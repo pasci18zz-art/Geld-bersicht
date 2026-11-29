@@ -42,7 +42,14 @@ VIEWS.einstellungen = {
       ${sec('remind', 'bell', '#E8902E', 'Erinnerungen', st.remind ? 'Um ' + esc(st.remindTime || '09:00') + ' Uhr' : 'Aus', `
         ${tog('s-remind', st.remind, 'bell', 'Bei Fälligkeit erinnern')}
         ${st.remind ? `<label class="field glass time-field"><span class="grow">Uhrzeit</span><input type="time" id="s-rtime" value="${esc(st.remindTime || '09:00')}"></label>` : ''}
+        ${tog('s-recap', st.monthRecap !== false, 'chart', 'Monatsrückblick', 'Am 1. jedes Monats eine Mitteilung')}
         ${onlyApp('Mitteilungen')}`)}
+
+      ${sec('widget', 'home', '#2F6FD6', 'Widget', isNative() ? (st.widgetGlass ? 'Glas mit deinem Hintergrund' : 'Ohne Glas-Hintergrund') : 'Nur in der App', `
+        <p class="small" style="margin:0 2px 4px">Lange auf den Startbildschirm drücken → Widgets → Geld. Zu deinen Verstecken-Zeiten ist es verdeckt.</p>
+        <button type="button" class="row" id="s-wglass">${catIcon({ color: '#2F6FD6', icon: 'image' }, 40)}<span class="grow"><span class="r-title">${st.widgetGlass ? 'Hintergrundbild ändern' : 'Hintergrundbild für das Glas wählen'}</span><span class="r-sub">Dasselbe Bild wie auf deinem Startbildschirm</span></span>${svg('next')}</button>
+        ${st.widgetGlass ? `<button type="button" class="btn ghost" id="s-wglass-x">${svg('trash')}Glas-Hintergrund entfernen</button>` : ''}
+        <p class="small" style="margin:4px 2px 0">Tipp: Das Widget einmal antippen, dann passt das Glas genau an seine Stelle.</p>`)}
 
       ${sec('money', 'bank', '#1E7D4E', 'Kontostand & Import', bal === null ? 'Noch nicht eingerichtet' : 'Aktuell ' + money(bal, { force: true }), `
         <button type="button" class="row" id="s-bal">${catIcon({ color: 'var(--accent)', icon: 'bank' }, 40)}<span class="grow"><span class="r-title">${bal === null ? 'Kontostand einrichten' : 'Kontostand korrigieren'}</span></span>${svg('next')}</button>
@@ -58,6 +65,7 @@ VIEWS.einstellungen = {
         <div class="chips" style="padding:2px 2px 6px">${[[0, 'Aus'], [7, 'Wöchentlich'], [30, 'Monatlich']].map(([v, l]) => `<button type="button" class="chip${(st.backupEvery || 0) === v ? ' on' : ''}" data-bkp="${v}">${l}</button>`).join('')}</div>
         <div class="stack-btns">
           <button type="button" class="btn ghost" id="s-export">${svg('download')}Backup speichern</button>
+          <button type="button" class="btn ghost" id="s-csv">${svg('list')}Als Tabelle exportieren (Excel)</button>
           <label class="btn ghost" style="cursor:pointer">${svg('upload')}Backup laden<input type="file" id="s-import-file" accept=".json,application/json" class="sr"></label>
           ${S.demo ? `<button type="button" class="btn ghost" id="s-demo">${svg('sparkle')}Beispieldaten löschen</button>` : ''}
           <button type="button" class="btn danger" id="s-wipe">${svg('trash')}Alle Daten löschen</button>
@@ -69,6 +77,7 @@ VIEWS.einstellungen = {
 
       <section class="card glass pad-s">
         <button type="button" class="row" id="s-news">${catIcon({ color: 'var(--accent)', icon: 'sparkle' }, 40)}<span class="grow"><span class="r-title">Was ist neu</span><span class="r-sub">Version ${APP_VERSION}</span></span>${svg('next')}</button>
+        <button type="button" class="row" id="s-privacy">${catIcon({ color: '#6B7C72', icon: 'lock' }, 40)}<span class="grow"><span class="r-title">Datenschutz</span><span class="r-sub">Alles bleibt auf deinem Handy</span></span>${svg('next')}</button>
       </section>
       <p class="small center-txt">Geld · Version ${APP_VERSION}${window.BUILD && window.BUILD !== 'dev' ? ' · Build ' + esc(window.BUILD) : ''} · offline</p>
     </div>`;
@@ -115,6 +124,11 @@ VIEWS.einstellungen = {
     $('#s-cat-in').onclick = () => go('kategorien/in');
     $('#s-people').onclick = () => go('personen');
     $('#s-news').onclick = () => go('neuigkeiten');
+    $('#s-privacy').onclick = () => go('datenschutz');
+    $('#s-csv').onclick = () => exportCSV();
+    $('#s-recap').onclick = () => { set('monthRecap', st.monthRecap === false); syncNotifications(); };
+    $('#s-wglass').onclick = () => { if (!isNative()) { toast('Das Widget gibt es nur in der App'); return; } pickWidgetWallpaper(); };
+    if ($('#s-wglass-x')) $('#s-wglass-x').onclick = () => clearWidgetWallpaper();
     $('#s-jump').onclick = () => set('jumpHome', st.jumpHome === false);
     $('#s-export').onclick = exportBackup;
     $('#s-import-file').addEventListener('change', (e) => importBackup(e.target.files[0]));
@@ -127,7 +141,8 @@ function clearDemo() {
   confirmSheet('Beispieldaten löschen?', 'Alle Beispiel-Buchungen, -Pläne und -Personen werden entfernt.', 'Leeren', () => {
     commit('Leer – los geht’s!', () => {
       const keep = S.settings; S = defaults(); S.settings = Object.assign(keep, { startBalance: null, startDate: null, startTs: 0, debts: false }); S.demo = false;
-    }, { undo: false, after: () => tabTo('start') });
+      S.settings.welcome = true;
+    }, { undo: false, after: () => { stack = ['willkommen']; render(true); } });
   });
 }
 

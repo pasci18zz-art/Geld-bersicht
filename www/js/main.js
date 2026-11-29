@@ -119,6 +119,12 @@ async function doSyncNotifications() {
     if (at.getTime() <= now + 5000) { at = atDay(addDays(todayStr(), 1)); }
     list.push({ id: NOTIF_BACKUP, title: 'Zeit für ein Backup', body: 'Tippen, um deine Daten zu sichern.', schedule: { at, allowWhileIdle: true }, smallIcon: 'ic_stat_geld', iconColor: '#3E8E5E', extra: { backup: true } });
   }
+  // Monatsrückblick: am 1. des nächsten Monats um 10 Uhr
+  if (S.settings.monthRecap !== false) {
+    const m = curMonth(); const nm = addMonth(m, 1);
+    const at = new Date(+nm.slice(0, 4), +nm.slice(5) - 1, 1, 10, 0, 0);
+    if (at.getTime() > now + 5000) list.push({ id: NOTIF_BASE + 1600000, title: 'Dein Monatsrückblick', body: `Der ${MONTHS[+m.slice(5) - 1]} ist vorbei – schau dir an, wie es lief.`, schedule: { at, allowWhileIdle: true }, smallIcon: 'ic_stat_geld', iconColor: '#3E8E5E', extra: { recap: m } });
+  }
   if (list.length) await L.schedule({ notifications: list });
 }
 function bookPlanFromNotif(planId, due) {
@@ -138,6 +144,7 @@ function initNotifications() {
     setTimeout(() => {
       closeSheetNow();
       if (x.backup) { tabTo(homeTab()); exportBackup(); return; }
+      if (x.recap) { stack = [homeTab()]; go('rueckblick/' + x.recap); return; }
       if (x.planId) {
         if (e.actionId === 'paid') bookPlanFromNotif(x.planId, x.due);
         if (curPath() !== 'geplant') tabTo('geplant');
@@ -169,10 +176,11 @@ function handleActionUrl(url) {
 function boot() {
   try { history.scrollRestoration = 'manual'; } catch (e) { /* egal */ }
   applyAutoPlans();
-  stack = [homeTab()];
+  stack = [S.settings.welcome ? 'willkommen' : homeTab()];
   bindSwipe();
   render(true);
-  maybeShowNews();
+  if (!S.settings.welcome) maybeShowNews();
+  syncWidget();
   if (lockOn()) showLock();
   // Kurzbefehle der Web-Version: ?a=eintragen | mitbringen | zahlung | ausgabe | lidl
   const a = new URLSearchParams(location.search).get('a');
@@ -187,7 +195,7 @@ function boot() {
   if (isNative()) {
     const App = plugin('App');
     if (App && App.addListener) {
-      App.addListener('backButton', () => { if (locked || !goBack()) { try { App.exitApp(); } catch (e) { /* egal */ } } });
+      App.addListener('backButton', () => { if (locked || route().name === 'willkommen' || !goBack()) { try { App.exitApp(); } catch (e) { /* egal */ } } });
       App.addListener('appStateChange', (st) => { if (st && st.isActive) onResume(); else onLeave(); });
       App.addListener('appUrlOpen', (e) => handleActionUrl(e && e.url));
       if (App.getLaunchUrl) App.getLaunchUrl().then((r) => { if (r && r.url) handleActionUrl(r.url); }).catch(() => { /* kein Start über eine Aktion */ });

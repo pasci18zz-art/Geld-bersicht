@@ -2,8 +2,15 @@
 'use strict';
 
 /* ================= Was ist neu ================= */
-const APP_VERSION = '3.7';
+const APP_VERSION = '3.8';
 const CHANGELOG = [
+  { v: '3.8', title: 'Widget, Rückblick & mehr', items: [
+    ['home', 'Widget mit Milchglas', 'Kontostand, Konto, Bar und dein Monat auf dem Startbildschirm. Zu deinen Verstecken-Zeiten ist es verdeckt. Glas-Hintergrund in den Einstellungen → Widget.'],
+    ['chart', 'Monatsrückblick', 'In der Auswertung für jeden Monat: Ergebnis, Vergleich zum Vormonat, wofür am meisten, größte Ausgabe, Budgets. Am Monatsanfang gibt es eine Mitteilung.'],
+    ['list', 'Als Tabelle exportieren', 'Alle Buchungen als Datei für Excel oder Google Sheets – Einstellungen → Daten & Backup.'],
+    ['wallet', 'Neues App-Symbol', 'Und ein Willkommen beim ersten Start. Die Beispieldaten gibt es nur noch auf Wunsch.'],
+    ['lock', 'Datenschutz', 'In den Einstellungen steht genau, was mit deinen Daten passiert: Sie bleiben auf dem Handy.']
+  ] },
   { v: '3.7', title: 'Feinschliff', items: [
     ['chart', 'Ausgaben ⇄ Einnahmen', 'Im Diagramm auf der Startseite nach links oder rechts wischen – immer im Kreis. Unten stehen nur noch die Top 2.'],
     ['bank', 'Alles antippbar', 'Konto und Bar zeigen ihre Buchungen. Einnahmen und Ausgaben öffnen den Monat groß, Plus/Minus die Bilanz mit Rechnung.'],
