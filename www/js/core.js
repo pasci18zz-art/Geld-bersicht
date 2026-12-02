@@ -386,13 +386,30 @@ const catIcon = (c, size = 40, extra = '') => `<span class="cat-ic${c.photo ? ' 
 
 /* ---------- Zeiträume ---------- */
 /** Schlüssel: w2026-11-16 (Woche ab Montag) · m2026-11 · y2026 */
+/* Zeiträume als Schlüssel: w2026-11-30 (Woche), m2026-11 (Monat), y2026 (Jahr), d7_2026-12-02 (7 Tage bis zu diesem Tag) */
+let lastDaysN = 7;
 function keyFor(type, ds = todayStr()) {
+  if (type === 'd') return 'd' + lastDaysN + '_' + todayStr();
   if (type === 'w') return 'w' + weekStart(ds);
   if (type === 'y') return 'y' + ds.slice(0, 4);
   return 'm' + ds.slice(0, 7);
 }
+const daysOf = (key) => { const [n, end] = key.slice(1).split('_'); return { n: Math.max(1, +n || 7), end: end || todayStr() }; };
+const dayShort = (ds) => { const d = parseDate(ds); return `${d.getDate()}. ${MONTHS_S[d.getMonth()]}`; };
+/** Gleicher Zeitraum mit anderer Anzahl Tage */
+const daysKey = (key, n) => 'd' + n + '_' + daysOf(key).end;
+/** Ist das schon der neueste Zeitraum (weiter nach vorne geht nicht)? */
+function isLatest(key) {
+  if (key[0] === 'd') return daysOf(key).end >= todayStr();
+  return key >= keyFor(key[0]);
+}
 function rangeOf(key) {
   const t = key[0]; const v = key.slice(1);
+  if (t === 'd') {
+    const { n, end } = daysOf(key); const from = addDays(end, -(n - 1));
+    const label = end >= todayStr() ? (n === 1 ? 'Heute' : `Letzte ${n} Tage`) : `${dayShort(from)} – ${dayShort(end)}`;
+    return { type: 'd', from, to: end, label, name: label, n };
+  }
   if (t === 'w') {
     const to = addDays(v, 6); const a = parseDate(v); const b = parseDate(to);
     const label = a.getMonth() === b.getMonth() ? `${a.getDate()}.–${b.getDate()}. ${MONTHS_S[b.getMonth()]}` : `${a.getDate()}. ${MONTHS_S[a.getMonth()]} – ${b.getDate()}. ${MONTHS_S[b.getMonth()]}`;
@@ -403,6 +420,7 @@ function rangeOf(key) {
 }
 function shiftKey(key, n) {
   const t = key[0]; const v = key.slice(1);
+  if (t === 'd') { const d = daysOf(key); let end = addDays(d.end, d.n * n); if (end > todayStr()) end = todayStr(); return 'd' + d.n + '_' + end; }
   if (t === 'w') return 'w' + addDays(v, 7 * n);
   if (t === 'y') return 'y' + (+v + n);
   return 'm' + addMonth(v, n);

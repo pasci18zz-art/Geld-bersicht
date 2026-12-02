@@ -252,6 +252,10 @@ document.addEventListener('click', (e) => {
   if (t && !t.parentElement.closest('button, a, [role="button"]')) { e.preventDefault(); e.stopPropagation(); requestReveal(); }
 }, true);
 
+/** Chips für „Tage“: letzte 3, 7, 14, 21 oder 30 Tage */
+const DAY_CHOICES = [3, 7, 14, 21, 30];
+const daysChipsHTML = (key, attr) => (key[0] === 'd' ? `<div class="chips days-chips" role="group" aria-label="Anzahl Tage">${DAY_CHOICES.map((n) => `<button type="button" class="chip${daysOf(key).n === n ? ' on' : ''}" ${attr}="${n}">${n} Tage</button>`).join('')}</div>` : '');
+
 /* ================= Konto / Bar ================= */
 let kKey = null;
 /** Buchungen nach Tagen gruppiert; Umbuchungen zählen je nach Konto rein oder raus */
@@ -274,7 +278,7 @@ VIEWS.konto = {
     const list = S.tx.filter((t) => t.date >= r.from && t.date <= r.to && mine(t)).sort((a, b) => b.date.localeCompare(a.date) || (b.ts || 0) - (a.ts || 0));
     let inn = 0; let out = 0;
     list.forEach((t) => { if (t.kind === 'transfer') { if (acctOf(t) === acct) out += t.amount; else inn += t.amount; } else if (t.kind === 'out') out += t.amount; else inn += t.amount; });
-    const bal = balanceOf(acct); const isCur = kKey >= keyFor(kKey[0]);
+    const bal = balanceOf(acct); const isCur = isLatest(kKey);
     return `<div class="page">
       <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><span class="grow"></span>${eyeBtnHTML()}</div>
       <section class="card glass kat-hero" style="--c:var(--accent)">
@@ -284,7 +288,8 @@ VIEWS.konto = {
         <div class="kat-total">${bal === null ? '–' : money(bal, { force: true })}</div>
         <div class="stat3 inner two"><div><span class="small">Rein</span><span class="b pos">${money(inn, { sign: '+' })}</span></div><div><span class="small">Raus</span><span class="b neg">${money(out, { sign: '-' })}</span></div></div>
       </section>
-      ${segHTML([['w', 'Woche'], ['m', 'Monat'], ['y', 'Jahr']], kKey[0], 'data-kp', 'aria-label="Zeitraum"')}
+      ${segHTML([['d', 'Tage'], ['w', 'Woche'], ['m', 'Monat'], ['y', 'Jahr']], kKey[0], 'data-kp', 'aria-label="Zeitraum"')}
+      ${daysChipsHTML(kKey, 'data-kn')}
       <div class="month-nav">
         <button type="button" class="icon-btn sm" id="k-prev" aria-label="Zurück">${svg('back')}</button>
         <span class="b">${r.label || r.name}</span>
@@ -297,7 +302,8 @@ VIEWS.konto = {
   mount() {
     $('#back').onclick = () => goBack();
     $('#k-prev').onclick = () => { kKey = shiftKey(kKey, -1); render(false); };
-    $('#k-next').onclick = () => { if (kKey < keyFor(kKey[0])) { kKey = shiftKey(kKey, 1); render(false); } };
+    $('#k-next').onclick = () => { if (!isLatest(kKey)) { kKey = shiftKey(kKey, 1); render(false); } };
+    $$('[data-kn]').forEach((b) => b.onclick = () => { lastDaysN = +b.dataset.kn; kKey = daysKey(kKey, lastDaysN); render(false); });
     $$('[data-kp]').forEach((b) => b.onclick = () => { if (b.dataset.kp === kKey[0]) return; segMove(b); setTimeout(() => { kKey = keyFor(b.dataset.kp); render(false); }, 150); });
     $('#k-fix').onclick = () => balanceSheet();
     bindTxRows($('#view'));
@@ -308,7 +314,7 @@ VIEWS.bilanz = {
   nav: null,
   html(arg) {
     const key = arg || keyFor('m'); const r = rangeOf(key); const st = stats(r.from, r.to);
-    const res = st.income - st.net; const isCur = key >= keyFor(key[0]);
+    const res = st.income - st.net; const isCur = isLatest(key);
     const outs = st.outList.filter((x) => x.gross > 0 || x.refund > 0);
     const row = (label, v, cls, sign) => `<div class="bil-row"><span>${label}</span><span class="b ${cls}">${money(v, { sign })}</span></div>`;
     return `<div class="page">
@@ -337,7 +343,7 @@ VIEWS.bilanz = {
     const key = arg || keyFor('m');
     $('#back').onclick = () => goBack();
     $('#bl-prev').onclick = () => replaceTo('bilanz/' + shiftKey(key, -1));
-    $('#bl-next').onclick = () => { if (key < keyFor(key[0])) replaceTo('bilanz/' + shiftKey(key, 1)); };
+    $('#bl-next').onclick = () => { if (!isLatest(key)) replaceTo('bilanz/' + shiftKey(key, 1)); };
     $$('[data-bcat]').forEach((b) => b.onclick = () => go('kat/' + b.dataset.bcat + '/' + key));
   }
 };
@@ -368,11 +374,12 @@ VIEWS.buchungen = {
   nav: 'buchungen',
   html() {
     const r = rangeOf(bKey); const st = stats(r.from, r.to);
-    const isCur = bKey >= keyFor(bKey[0]);
+    const isCur = isLatest(bKey);
     return `<div class="page">
       <header class="hero"><div class="grow"><div class="sub">Einnahmen & Ausgaben</div><h1>Buchungen</h1></div>
         <div class="hero-actions">${eyeBtnHTML()}<button type="button" class="icon-btn glass" id="b-import" aria-label="Kontoauszug importieren">${svg('upload')}</button></div></header>
-      ${segHTML([['w', 'Woche'], ['m', 'Monat'], ['y', 'Jahr']], bKey[0], 'data-bp', 'aria-label="Zeitraum"')}
+      ${segHTML([['d', 'Tage'], ['w', 'Woche'], ['m', 'Monat'], ['y', 'Jahr']], bKey[0], 'data-bp', 'aria-label="Zeitraum"')}
+      ${daysChipsHTML(bKey, 'data-bn')}
       <div class="month-nav">
         <button type="button" class="icon-btn sm" id="b-prev" aria-label="Zurück">${svg('back')}</button>
         <span class="b">${r.label || r.name}</span>
@@ -393,7 +400,8 @@ VIEWS.buchungen = {
   },
   mount() {
     $('#b-prev').onclick = () => { bKey = shiftKey(bKey, -1); render(false); };
-    $('#b-next').onclick = () => { if (bKey < keyFor(bKey[0])) { bKey = shiftKey(bKey, 1); render(false); } };
+    $('#b-next').onclick = () => { if (!isLatest(bKey)) { bKey = shiftKey(bKey, 1); render(false); } };
+    $$('[data-bn]').forEach((b) => b.onclick = () => { lastDaysN = +b.dataset.bn; bKey = daysKey(bKey, lastDaysN); render(false); });
     $('#b-import').onclick = () => go('import');
     $$('[data-bp]').forEach((b) => b.onclick = () => { if (b.dataset.bp === bKey[0]) return; segMove(b); setTimeout(() => { bKey = keyFor(b.dataset.bp); render(false); }, 160); });
     $$('[data-bf]').forEach((b) => b.onclick = () => { segMove(b); bFilter = b.dataset.bf; setTimeout(refreshTxList, 120); });
@@ -419,10 +427,11 @@ VIEWS.details = {
     const items = list.filter((x) => x.net > 0).map((x) => ({ cat: x.cat, value: x.net }));
     const total = isIn ? st.income : st.net;
     const maxNet = Math.max(1, ...list.map((x) => Math.max(0, x.net)));
-    const nextDisabled = shiftKey(key, 1) > keyFor(key[0]);
+    const nextDisabled = isLatest(key);
     return `<div class="page">
       <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><h1 class="center">${isIn ? 'Einnahmen' : 'Ausgaben'}</h1>${eyeBtnHTML()}</div>
-      ${segHTML([['w', 'Woche'], ['m', 'Monat'], ['y', 'Jahr']], key[0], 'data-dt')}
+      ${segHTML([['d', 'Tage'], ['w', 'Woche'], ['m', 'Monat'], ['y', 'Jahr']], key[0], 'data-dt')}
+      ${daysChipsHTML(key, 'data-dn')}
       <div class="month-nav">
         <button type="button" class="icon-btn sm" id="d-prev" aria-label="Früher">${svg('back')}</button>
         <span class="b">${esc(r.label)}</span>
@@ -452,8 +461,9 @@ VIEWS.details = {
     const to = (k, m) => replaceTo('details/' + k + (m === 'in' ? '~in' : ''), 'fade');
     $('#back').onclick = () => goBack();
     $('#d-prev').onclick = () => to(shiftKey(key, -1), mode);
-    $('#d-next').onclick = () => { const k = shiftKey(key, 1); if (k <= keyFor(key[0])) to(k, mode); };
-    $$('[data-dt]').forEach((b) => b.onclick = () => { segMove(b); setTimeout(() => to(keyFor(b.dataset.dt, rangeOf(key).from), mode), 140); });
+    $('#d-next').onclick = () => { if (!isLatest(key)) to(shiftKey(key, 1), mode); };
+    $$('[data-dn]').forEach((b) => b.onclick = () => { lastDaysN = +b.dataset.dn; to(daysKey(key, lastDaysN), mode); });
+    $$('[data-dt]').forEach((b) => b.onclick = () => { segMove(b); setTimeout(() => to(keyFor(b.dataset.dt, key[0] === 'd' ? rangeOf(key).to : rangeOf(key).from), mode), 140); });
     $$('[data-dm]').forEach((b) => b.onclick = () => { segMove(b); setTimeout(() => to(key, b.dataset.dm), 140); });
     $$('.cat-row[data-cat]').forEach((b) => b.onclick = () => go('kat/' + b.dataset.cat + '/' + key));
   }

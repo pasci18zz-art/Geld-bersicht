@@ -2,8 +2,11 @@
 'use strict';
 
 /* ================= Was ist neu ================= */
-const APP_VERSION = '3.10';
+const APP_VERSION = '3.11';
 const CHANGELOG = [
+  { v: '3.11', title: 'Die letzten Tage', items: [
+    ['calendar', 'Zeitraum „Tage“', 'Bei Ausgaben, Einnahmen, Buchungen und Konto/Bar gibt es neben Woche, Monat und Jahr jetzt „Tage“: letzte 3, 7, 14, 21 oder 30 Tage. Mit den Pfeilen springst du jeweils so viele Tage zurück.']
+  ] },
   { v: '3.10', title: 'Was wirklich frei ist', items: [
     ['bank', 'Verfügbares Geld', 'Auf Wunsch zeigt die Startseite groß, was wirklich frei ist: Kontostand minus geplante Ausgaben und Sparziele. Darunter steht der echte Kontostand (Bar + Konto).'],
     ['list', 'Selbst festlegen', 'Lange auf den Kontostand drücken: auswählen, was abgezogen oder dazugezählt wird – mit Rechnung. Auch in den Einstellungen unter Kontostand.']

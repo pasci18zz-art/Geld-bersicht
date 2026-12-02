@@ -919,3 +919,7 @@ button.mini:active { transform: scale(.93); }
 .av-calc { margin-top: 4px; }
 .av-until { padding: 0 2px 4px 40px; gap: 6px; }
 .bil-row.off { opacity: .45; }
+
+/* 3.11: Tage */
+.days-chips { justify-content: center; gap: 6px; margin: -2px 0 2px; }
+.days-chips .chip { min-height: 34px; padding: 0 12px; font-size: 13px; }
