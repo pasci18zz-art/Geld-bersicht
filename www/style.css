@@ -910,3 +910,12 @@ button.mini:active { transform: scale(.93); }
 .rc-li { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; color: var(--sub); padding: 4px 0; border-bottom: 1px solid var(--line); }
 .rc-li .ell { min-width: 0; }
 .rc-li .b { color: var(--text); font-family: var(--font-num); }
+
+/* 3.10: verfügbar */
+.balance { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: transform .35s var(--spring); }
+.balance.pressing { transform: scale(.985); }
+.bal-real { position: relative; margin: -4px 0 4px; color: var(--sub); font-size: 14px; }
+.bal-real b { color: var(--text); font-family: var(--font-num); font-weight: 600; font-size: 16px; margin-left: 4px; }
+.av-calc { margin-top: 4px; }
+.av-until { padding: 0 2px 4px 40px; gap: 6px; }
+.bil-row.off { opacity: .45; }

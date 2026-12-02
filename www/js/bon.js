@@ -2,8 +2,12 @@
 'use strict';
 
 /* ================= Was ist neu ================= */
-const APP_VERSION = '3.9';
+const APP_VERSION = '3.10';
 const CHANGELOG = [
+  { v: '3.10', title: 'Was wirklich frei ist', items: [
+    ['bank', 'Verfügbares Geld', 'Auf Wunsch zeigt die Startseite groß, was wirklich frei ist: Kontostand minus geplante Ausgaben und Sparziele. Darunter steht der echte Kontostand (Bar + Konto).'],
+    ['list', 'Selbst festlegen', 'Lange auf den Kontostand drücken: auswählen, was abgezogen oder dazugezählt wird – mit Rechnung. Auch in den Einstellungen unter Kontostand.']
+  ] },
   { v: '3.9', title: 'Geplant nach Kategorien', items: [
     ['calendar', 'Nach Kategorien sortiert', 'Geplant fasst alles pro Kategorie zusammen, mit Gesamtbetrag. Antippen klappt die einzelnen Einträge auf.'],
     ['coins', 'Betrag für die ganze Kategorie', '„Bekommen“ oder „Bezahlt eintragen“ verteilt den Betrag auf die Einträge, ältester zuerst. Teilbeträge gehen auch, der Rest bleibt offen.'],

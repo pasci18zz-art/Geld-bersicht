@@ -484,6 +484,24 @@ function budgetFor(c, m = curMonth()) {
   for (let k = c.rollFrom; k < m && guard++ < 120; k = addMonth(k, 1)) carry = c.budget + carry - usedIn(c.id, k);
   return c.budget + carry;
 }
+/** „Verfügbar“: Kontostand minus Verplantes und Gespartes – was genau zählt, wählst du selbst */
+const AVAIL_DEF = { out: true, in: false, ref: false, goals: true, until: 'all' };
+const availCfg = () => Object.assign({}, AVAIL_DEF, S.settings.avail || {});
+function availInfo() {
+  const bal = balance(); if (bal === null) return null;
+  const a = availCfg();
+  const lim = a.until === 'month' ? rangeOf(keyFor('m')).to : a.until === '30' ? addDays(todayStr(), 30) : null;
+  let planOut = 0; let planIn = 0; let refunds = 0;
+  S.plans.forEach((p) => {
+    const left = planLeft(p); if (!left) return;
+    if (p.kind === 'refund') { refunds += left; return; }
+    if (lim && p.date && p.date > lim) return;
+    if (p.kind === 'out') planOut += left; else planIn += left;
+  });
+  const goals = S.goals.reduce((s, g) => s + (g.saved || 0), 0);
+  const avail = bal - (a.out ? planOut : 0) + (a.in ? planIn : 0) + (a.ref ? refunds : 0) - (a.goals ? goals : 0);
+  return { bal, planOut, planIn, refunds, goals, avail, cfg: a };
+}
 const planSum = () => S.plans.reduce((s, p) => s + (p.kind === 'out' ? -planLeft(p) : planLeft(p)), 0);
 /** Offene Rückzahlung: was davon noch fehlt (Teilbeträge zählen) */
 const refundLeft = (p) => Math.max(0, p.amount - (p.paid || 0));

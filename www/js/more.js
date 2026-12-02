@@ -247,3 +247,37 @@ VIEWS.datenschutz = {
   },
   mount() { $('#back').onclick = () => goBack(); }
 };
+
+/* ================= Kontostand: was wird eingerechnet? ================= */
+function availSheet() {
+  openSheet('<div id="av-body"></div>', (el) => {
+    const draw = () => {
+      const st = S.settings; const info = availInfo(); const a = availCfg();
+      const tog = (id, on, icon, label, sub) => `<button type="button" class="toggle-row" id="${id}" aria-pressed="${!!on}">${svg(icon)}<span class="grow">${label}${sub ? `<span class="small block">${sub}</span>` : ''}</span><span class="switch"></span></button>`;
+      const row = (label, v, sign, cls, off) => `<div class="bil-row${off ? ' off' : ''}"><span>${label}</span><span class="b ${cls}">${money(v, { sign, force: true })}</span></div>`;
+      $('#av-body', el).innerHTML = `<h2>Kontostand auf der Startseite</h2>
+        ${tog('av-on', st.availOn, 'bank', 'Verfügbares Geld zeigen', 'Groß steht, was wirklich frei ist – darunter der echte Kontostand')}
+        ${st.availOn && info ? `<div class="label">Eingerechnet wird</div>
+        ${tog('av-out', a.out, 'arrowOut', 'Geplante Ausgaben abziehen', info.planOut ? eur(info.planOut) + ' verplant' : 'gerade nichts geplant')}
+        ${a.out || a.in ? `<div class="chips av-until">${[['month', 'Bis Monatsende'], ['30', 'Nächste 30 Tage'], ['all', 'Alles Geplante']].map(([v, l]) => `<button type="button" class="chip${a.until === v ? ' on' : ''}" data-avu="${v}">${l}</button>`).join('')}</div>` : ''}
+        ${tog('av-goals', a.goals, 'flag', 'Sparziele abziehen', info.goals ? eur(info.goals) + ' gespart' : 'noch nichts gespart')}
+        ${tog('av-in', a.in, 'arrowIn', 'Geplante Einnahmen dazuzählen', info.planIn ? eur(info.planIn) + ' kommen noch' : 'gerade nichts geplant')}
+        ${tog('av-ref', a.ref, 'undo', 'Geld, das du zurückbekommst, dazuzählen', info.refunds ? eur(info.refunds) + ' offen' : 'gerade nichts offen')}
+        <section class="card glass pad-s bil-calc av-calc">
+          ${row('Kontostand', info.bal, '', '', false)}
+          ${a.out && info.planOut ? row('Geplante Ausgaben', info.planOut, '-', 'neg') : ''}
+          ${a.goals && info.goals ? row('Sparziele', info.goals, '-', 'neg') : ''}
+          ${a.in && info.planIn ? row('Geplante Einnahmen', info.planIn, '+', 'pos') : ''}
+          ${a.ref && info.refunds ? row('Bekommst du zurück', info.refunds, '+', 'pos') : ''}
+          <div class="bil-row total"><span>Verfügbar</span><span class="b ${info.avail < 0 ? 'neg' : ''}">${money(info.avail, { force: true })}</span></div>
+        </section>` : ''}
+        <button type="button" class="btn" id="av-ok">${svg('check')}Fertig</button>`;
+      const setA = (k, v) => { S.settings.avail = Object.assign(availCfg(), { [k]: v }); save(); vibrate(6); render(false); draw(); };
+      $('#av-on', el).onclick = () => { S.settings.availOn = !S.settings.availOn; save(); vibrate(8); render(false); draw(); };
+      [['av-out', 'out'], ['av-goals', 'goals'], ['av-in', 'in'], ['av-ref', 'ref']].forEach(([id, k]) => { if ($('#' + id, el)) $('#' + id, el).onclick = () => setA(k, !availCfg()[k]); });
+      $$('[data-avu]', el).forEach((b) => b.onclick = () => setA('until', b.dataset.avu));
+      $('#av-ok', el).onclick = () => { closeSheet(); render(false); };
+    };
+    draw();
+  });
+}

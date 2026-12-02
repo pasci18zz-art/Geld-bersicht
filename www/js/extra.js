@@ -51,7 +51,9 @@ VIEWS.einstellungen = {
         ${st.widgetGlass ? `<button type="button" class="btn ghost" id="s-wglass-x">${svg('trash')}Glas-Hintergrund entfernen</button>` : ''}
         <p class="small" style="margin:4px 2px 0">Tipp: Das Widget einmal antippen, dann passt das Glas genau an seine Stelle.</p>`)}
 
-      ${sec('money', 'bank', '#1E7D4E', 'Kontostand & Import', bal === null ? 'Noch nicht eingerichtet' : 'Aktuell ' + money(bal, { force: true }), `
+      ${sec('money', 'bank', '#1E7D4E', 'Kontostand & Import', bal === null ? 'Noch nicht eingerichtet' : (st.availOn ? 'Verfügbar wird gezeigt · ' : 'Aktuell ') + money(bal, { force: true }), `
+        ${tog('s-avail', st.availOn, 'bank', 'Verfügbares Geld auf der Startseite', 'Kontostand minus Geplantes und Sparziele')}
+        ${st.availOn ? `<button type="button" class="row" id="s-avail-cfg">${catIcon({ color: '#1E7D4E', icon: 'list' }, 40)}<span class="grow"><span class="r-title">Was wird eingerechnet?</span><span class="r-sub">Geht auch: lange auf den Kontostand drücken</span></span>${svg('next')}</button>` : ''}
         <button type="button" class="row" id="s-bal">${catIcon({ color: 'var(--accent)', icon: 'bank' }, 40)}<span class="grow"><span class="r-title">${bal === null ? 'Kontostand einrichten' : 'Kontostand korrigieren'}</span></span>${svg('next')}</button>
         <button type="button" class="row" id="s-import">${catIcon({ color: '#2F6FD6', icon: 'upload' }, 40)}<span class="grow"><span class="r-title">Kontoauszug importieren</span><span class="r-sub">CSV aus dem Online-Banking</span></span>${svg('next')}</button>`)}
 
@@ -125,6 +127,8 @@ VIEWS.einstellungen = {
     $('#s-people').onclick = () => go('personen');
     $('#s-news').onclick = () => go('neuigkeiten');
     $('#s-privacy').onclick = () => go('datenschutz');
+    $('#s-avail').onclick = () => set('availOn', !st.availOn);
+    if ($('#s-avail-cfg')) $('#s-avail-cfg').onclick = () => availSheet();
     $('#s-csv').onclick = () => exportCSV();
     $('#s-recap').onclick = () => { set('monthRecap', st.monthRecap === false); syncNotifications(); };
     $('#s-wglass').onclick = () => { if (!isNative()) { toast('Das Widget gibt es nur in der App'); return; } pickWidgetWallpaper(); };

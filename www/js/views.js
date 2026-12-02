@@ -28,7 +28,11 @@ function balanceCardHTML() {
   const hid = hiddenNow();
   const res = st.income - st.net;
   return `<section class="card glass balance${hid ? ' locked' : ' open'}" id="bal" role="button" tabindex="0" aria-label="${hid ? 'Kontostand anzeigen' : 'Kontostand ' + eur(bal)}">
-    <div class="bal-amount${bal < 0 ? ' neg' : ''}">${hid ? '<span class="bal-mask">•••,••&nbsp;€</span>' : `<span data-count="${bal}">${eur(bal)}</span>`}</div>
+    ${(() => {
+      const av = S.settings.availOn ? availInfo() : null; const big = av ? av.avail : bal;
+      return `<div class="bal-amount${big < 0 ? ' neg' : ''}">${hid ? '<span class="bal-mask">•••,••&nbsp;€</span>' : `<span data-count="${big}">${eur(big)}</span>`}</div>
+      ${av ? `<div class="bal-real"><span class="small">Kontostand</span> <b>${money(bal, { force: true })}</b></div>` : ''}`;
+    })()}
     <div class="bal-split">${['online', 'bar'].map((a) => { const v = balanceOf(a); const unset = a === 'online' && S.settings.startBalance == null; return `<div class="bal-part" ${unset ? '' : `data-acct="${a}" role="button" tabindex="0" aria-label="${a === 'bar' ? 'Bar' : 'Konto'} ansehen"`}>
       <span class="bp-ic">${svg(a === 'bar' ? 'banknote' : 'bank')}</span>
       <span class="bp-txt"><span class="small">${a === 'bar' ? 'Bar' : 'Konto'}</span>${unset ? `<button type="button" class="link bp-set" data-setbal="${a}">Einrichten</button>` : `<span class="b${v < 0 ? ' neg' : ''}">${money(v || 0, { force: true })}</span>`}</span></div>`; }).join('')}</div>
@@ -174,7 +178,19 @@ VIEWS.start = {
   mount() {
     const bal = $('#bal');
     if (bal) {
+      // Lange drücken: auswählen, was beim Kontostand eingerechnet wird
+      let lpT = 0; let lpFired = false; let lpX = 0; let lpY = 0;
+      const lpClear = () => { clearTimeout(lpT); bal.classList.remove('pressing'); };
+      bal.addEventListener('pointerdown', (e) => {
+        lpFired = false; if (e.target.closest('[data-go], [data-acct], [data-setbal]')) return;
+        lpX = e.clientX; lpY = e.clientY; bal.classList.add('pressing');
+        lpT = setTimeout(() => { lpFired = true; bal.classList.remove('pressing'); vibrate(25); availSheet(); }, 480);
+      });
+      bal.addEventListener('pointermove', (e) => { if (Math.hypot(e.clientX - lpX, e.clientY - lpY) > 10) lpClear(); });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => bal.addEventListener(t, lpClear));
+      bal.addEventListener('contextmenu', (e) => e.preventDefault());
       bal.onclick = (e) => {
+        if (lpFired) { lpFired = false; return; }
         const g = e.target.closest('[data-go], [data-acct]');
         if (g) { vibrate(6); go(g.dataset.go || 'konto/' + g.dataset.acct); return; }
         if (e.target.closest('[data-setbal]')) return;
