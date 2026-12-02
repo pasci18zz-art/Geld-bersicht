@@ -15,7 +15,9 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ShareInPlugin.class);
         registerPlugin(BonOcrPlugin.class);
         registerPlugin(GeldWidgetPlugin.class);
+        registerPlugin(AppPrivacyPlugin.class);
         super.onCreate(savedInstanceState);
+        AppPrivacyPlugin.apply(this, AppPrivacyPlugin.isOn(this));
         readShared(getIntent());
         fromWidget(getIntent());
     }

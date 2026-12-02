@@ -123,7 +123,13 @@ async function doSyncNotifications() {
   if (S.settings.monthRecap !== false) {
     const m = curMonth(); const nm = addMonth(m, 1);
     const at = new Date(+nm.slice(0, 4), +nm.slice(5) - 1, 1, 10, 0, 0);
-    if (at.getTime() > now + 5000) list.push({ id: NOTIF_BASE + 1600000, title: 'Dein Monatsrückblick', body: `Der ${MONTHS[+m.slice(5) - 1]} ist vorbei – schau dir an, wie es lief.`, schedule: { at, allowWhileIdle: true }, smallIcon: 'ic_stat_geld', iconColor: '#3E8E5E', extra: { recap: m } });
+    if (at.getTime() > now + 5000) list.push({ id: NOTIF_BASE + 1600000, title: 'Dein Monat in Geld', body: `Der ${MONTHS[+m.slice(5) - 1]} ist vorbei – hier ist dein Rückblick.`, schedule: { at, allowWhileIdle: true }, smallIcon: 'ic_stat_geld', iconColor: '#3E8E5E', extra: { wrapped: 'm' + m } });
+    // Wochenrückblick: Montag 10 Uhr für die Woche davor
+    const mon = addDays(weekStart(todayStr()), 7); const wAt = parseDate(mon); wAt.setHours(10, 0, 0, 0);
+    if (wAt.getTime() > now + 5000) list.push({ id: NOTIF_BASE + 1600001, title: 'Deine Woche in Geld', body: 'Ausgaben, Einnahmen, Lieblingsladen – schau rein.', schedule: { at: wAt, allowWhileIdle: true }, smallIcon: 'ic_stat_geld', iconColor: '#3E8E5E', extra: { wrapped: 'w' + weekStart(todayStr()) } });
+    // Jahresrückblick: 31. Dezember 18 Uhr
+    const y = todayStr().slice(0, 4); const yAt = new Date(+y, 11, 31, 18, 0, 0);
+    if (yAt.getTime() > now + 5000) list.push({ id: NOTIF_BASE + 1600002, title: `Dein Jahr ${y} in Geld`, body: 'Dein Jahresrückblick ist da.', schedule: { at: yAt, allowWhileIdle: true }, smallIcon: 'ic_stat_geld', iconColor: '#3E8E5E', extra: { wrapped: 'y' + y } });
   }
   if (list.length) await L.schedule({ notifications: list });
 }
@@ -144,7 +150,8 @@ function initNotifications() {
     setTimeout(() => {
       closeSheetNow();
       if (x.backup) { tabTo(homeTab()); exportBackup(); return; }
-      if (x.recap) { stack = [homeTab()]; go('rueckblick/' + x.recap); return; }
+      if (x.wrapped || x.recap) { stack = [homeTab()]; go('wrapped/' + (x.wrapped || 'm' + x.recap)); return; }
+      if (x.budget) { stack = [homeTab()]; go('kat/' + x.budget + '/' + keyFor('m')); return; }
       if (x.planId) {
         if (e.actionId === 'paid') bookPlanFromNotif(x.planId, x.due);
         if (curPath() !== 'geplant') tabTo('geplant');
@@ -181,6 +188,7 @@ function boot() {
   render(true);
   if (!S.settings.welcome) maybeShowNews();
   syncWidget();
+  applyRecentsPrivacy();
   if (lockOn()) showLock();
   // Kurzbefehle der Web-Version: ?a=eintragen | mitbringen | zahlung | ausgabe | lidl
   const a = new URLSearchParams(location.search).get('a');

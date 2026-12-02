@@ -2,8 +2,16 @@
 'use strict';
 
 /* ================= Was ist neu ================= */
-const APP_VERSION = '3.11';
+const APP_VERSION = '3.12';
 const CHANGELOG = [
+  { v: '3.12', title: 'Rückblick & schlauer eintragen', items: [
+    ['sparkle', 'Rückblick wie eine Story', 'In der Auswertung: deine Woche, dein Monat, dein Jahr – Ausgaben, Einnahmen, Top-Kategorien, Lieblingsladen, teuerster Tag. Tippen zum Weiterblättern, halten zum Anhalten.'],
+    ['repeat', 'Die App lernt mit', 'Unter den Kategorien stehen Vorschläge für das, was öfter vorkommt (z. B. Nachhilfe 15 €). Und Bar oder Konto wird so gewählt, wie du es in der Kategorie meistens machst.'],
+    ['receipt', 'Preise gemerkt', 'Beim Kassenzettel schlägt die App Posten vor, die du schon mal hattest – mit dem letzten Preis.'],
+    ['camera', 'Fotos von Papier-Bons', 'Gedrehte Fotos werden jetzt automatisch richtig herum gelesen.'],
+    ['target', 'Budget-Warnung', 'Mitteilung bei 80 % und wenn ein Budget überschritten ist.'],
+    ['eyeOff', 'App-Übersicht verdeckt', 'In „Zuletzt verwendet“ ist dein Kontostand nicht mehr zu sehen.']
+  ] },
   { v: '3.11', title: 'Die letzten Tage', items: [
     ['calendar', 'Zeitraum „Tage“', 'Bei Ausgaben, Einnahmen, Buchungen und Konto/Bar gibt es neben Woche, Monat und Jahr jetzt „Tage“: letzte 3, 7, 14, 21 oder 30 Tage. Mit den Pfeilen springst du jeweils so viele Tage zurück.']
   ] },
@@ -104,12 +112,22 @@ function rowsFromLines(lines) {
   });
   return rows.sort((a, b) => a.cy - b.cy).map((r) => r.items.sort((a, b) => a.x - b.x).map((i) => i.t).join(' ')).join('\n');
 }
-async function runOCR(img) {
+async function runOCR(img, rotate = 0) {
   const C = window.Capacitor;
   const P = isNative() && C && ((C.Plugins && C.Plugins.BonOcr) || (C.registerPlugin ? C.registerPlugin('BonOcr') : null));
   if (!P || !P.read) throw new Error('web');
-  const r = await P.read({ data: img });
+  const r = await P.read({ data: img, rotate });
   return r && r.lines && r.lines.length ? rowsFromLines(r.lines) : ((r && r.text) || '');
+}
+/** Bon lesen; klappt es nicht, das Bild gedreht nochmal versuchen (schiefe Handyfotos) */
+async function ocrBest(img) {
+  let best = { items: [] };
+  for (const rot of [0, 90, 270, 180]) {
+    const r = parseReceipt(await runOCR(img, rot));
+    if (r.items.length > best.items.length) best = r;
+    if (best.items.length >= 1) break;
+  }
+  return best;
 }
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 
@@ -181,9 +199,8 @@ async function importBon(src) {
   let cancelled = false;
   const busy = busyOverlay('Bon wird gelesen …', () => { cancelled = true; busy.remove(); });
   try {
-    const text = await withTimeout(runOCR(src), 30000);
+    const r = await withTimeout(ocrBest(src), 45000);
     if (cancelled) return;
-    const r = parseReceipt(text);
     if (!r.items.length) { toast('Auf dem Bild wurden keine Posten erkannt'); return; }
     F.kind = 'out';
     F.lines = r.items.map((i) => ({ name: i.name, expr: i.expr }));

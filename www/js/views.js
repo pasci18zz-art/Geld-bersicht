@@ -551,7 +551,7 @@ VIEWS.auswertung = {
         ${ys.inList.length ? ys.inList.map((x, i) => `<button type="button" class="row cat-row" data-icat="${x.cat.id}" style="--i:${i}">${catIcon(x.cat, 42)}<span class="grow"><span class="between"><span class="r-title ell">${esc(x.cat.name)}</span><span class="b pos">${money(x.net, { sign: '+' })}</span></span>
           <span class="bar"><i style="width:${Math.round(x.net / Math.max(1, ys.inList[0].net) * 100)}%;background:${x.cat.color}"></i></span></span></button>`).join('') : emptyHTML('coins', 'Noch keine Einnahmen in diesem Jahr.')}
       </section>
-      ${recapStripHTML(y)}
+      ${wrapEntryHTML(y)}
       <section class="card glass pad-s" id="goals">
         <h2 class="h2">Sparziele <button type="button" class="link" id="g-add">${svg('plus')}Neu</button></h2>
         ${S.goals.length ? S.goals.map((g, i) => goalRowHTML(g, i)).join('') : emptyHTML('flag', 'Spar auf etwas hin – z. B. Führerschein oder ein neues Handy.', '<button type="button" class="btn small-btn" id="g-add2">Sparziel anlegen</button>')}
@@ -579,7 +579,7 @@ VIEWS.auswertung = {
     $$('.bar-col').forEach((b) => b.onclick = () => go('details/m' + b.dataset.month));
     const tb = () => go('kategorien/out');
     $('#y-budgets').onclick = tb; if ($('#y-budgets2')) $('#y-budgets2').onclick = tb;
-    $$('[data-recap]').forEach((b) => b.onclick = () => go('rueckblick/' + b.dataset.recap));
+    $$('[data-wrap]').forEach((b) => b.onclick = () => go('wrapped/' + b.dataset.wrap));
     $('#g-add').onclick = () => goalSheet(); if ($('#g-add2')) $('#g-add2').onclick = () => goalSheet();
     $$('[data-goal]').forEach((b) => b.onclick = () => goalSheet(b.dataset.goal));
     if (goalsJump) { goalsJump = false; const g = $('#goals'); if (g) setTimeout(() => g.scrollIntoView({ behavior: motionOn() ? 'smooth' : 'auto', block: 'start' }), 260); }
@@ -850,6 +850,7 @@ VIEWS.neu = {
     } else if (KIND_TITLES[arg]) F.kind = arg;
     if (!F.editId && F.kind === 'refund') F.acct = 'bar'; // Geld zurück kommt meistens bar
     if (!F.cat || !S.cats.some((c) => c.id === F.cat)) F.cat = defaultCatOf(F.kind);
+    learnPickAcct();
   },
   html() {
     const isPlan = fIsPlan(); const editing = !!F.editId;
@@ -867,6 +868,7 @@ VIEWS.neu = {
       <div id="f-area">${areaHTML()}</div>
       ${F.kind === 'transfer' ? '' : `<div class="hscroll cat-pick no-swipe" role="radiogroup" aria-label="Kategorie">${cats.map((c) => `<button type="button" class="cat-chip${c.id === F.cat ? ' on' : ''}" data-fc="${c.id}" role="radio" aria-checked="${c.id === F.cat}" style="--c:${c.color}">${catIcon(c, 46)}<span>${esc(c.name)}</span></button>`).join('')}
         <button type="button" class="cat-chip add" id="f-newcat"><span class="cat-ic" style="--c:var(--sub);width:46px;height:46px">${svg('plus')}</span><span>Neu</span></button></div>`}
+      <div class="quick hscroll no-swipe" id="f-quick"></div>
       <div class="fields" id="f-meta">${metaHTML()}</div>
     </div>
     <div class="dock glass" id="dock">${dockHTML()}</div>`;
@@ -888,15 +890,17 @@ VIEWS.neu = {
       if ((old === 'in') !== (F.kind === 'in')) F.cat = defaultCatOf(F.kind);
       if (F.kind === 'refund' || F.kind === 'transfer') { F.plan = false; if (F.date > todayStr()) F.date = todayStr(); }
       if (!F.acctSet) F.acct = F.kind === 'refund' ? 'bar' : 'online';
+      learnPickAcct();
       F.open = null;
       setTimeout(() => render(false), 150);
     });
     $$('[data-fc]').forEach((b) => b.onclick = () => {
       F.cat = b.dataset.fc;
       $$('[data-fc]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); });
+      learnPickAcct(); refreshMeta(); refreshQuick();
     });
     if ($('#f-newcat')) $('#f-newcat').onclick = () => catSheet(null, F.kind === 'in' ? 'in' : 'out', (id) => { F.cat = id; render(false); });
-    bindArea(); bindMeta(); bindDock();
+    bindArea(); bindMeta(); bindDock(); refreshQuick();
     bindDockAway();
   }
 };
@@ -927,7 +931,7 @@ function areaHTML() {
   return `<div class="slipwrap"><section class="slip${single ? ' single' : ''}" aria-label="Kassenzettel">
     ${!F.editId && !F.bon ? `<div class="slip-top"><button type="button" class="bon-btn" id="f-bon">${svg('receipt')}Bon</button></div>` : ''}
     ${F.bon ? `<div class="slip-top"><span class="bon-stat${bonOk === false ? ' bad' : ''}">${svg(bonOk === false ? 'receipt' : 'check')}${esc(F.bon.store || 'Bon')}${F.bon.total != null ? ' · ' + eur(F.bon.total) : ''}</span><button type="button" class="bon-btn" id="f-bon" aria-label="Anderen Bon lesen">${svg('receipt')}</button></div>` : ''}
-    ${F.lines.map((l, i) => `<div class="ln item${isAct('item', i) ? ' live' : ''}"><input class="nm" data-lname="${i}" placeholder="${single ? 'Was?' : 'Posten ' + (i + 1)}" value="${esc(l.name)}" maxlength="30" autocomplete="off" aria-label="Name von Posten ${i + 1}"><span class="dots"></span>${amtHTML(l.expr, 'item', i, '')}${F.lines.length > 1 ? `<button type="button" class="ln-x" data-ldel="${i}" aria-label="Posten löschen">${svg('close')}</button>` : '<span class="ln-x"></span>'}</div>${showWho ? `<div class="ln-who"><button type="button" class="who-chip${(l.shares || []).some((x) => x.who) ? ' on' : ''}" data-who="${i}" aria-label="Für wen: ${esc(shareLabel(l))}">${svg('people')}${esc(shareLabel(l))}</button></div>` : ''}`).join('')}
+    ${F.lines.map((l, i) => `<div class="ln item${isAct('item', i) ? ' live' : ''}"><input class="nm" data-lname="${i}" placeholder="${single ? 'Was?' : 'Posten ' + (i + 1)}" value="${esc(l.name)}" maxlength="30" autocomplete="off" aria-label="Name von Posten ${i + 1}"><span class="dots"></span>${amtHTML(l.expr, 'item', i, '')}${F.lines.length > 1 ? `<button type="button" class="ln-x" data-ldel="${i}" aria-label="Posten löschen">${svg('close')}</button>` : '<span class="ln-x"></span>'}</div><div class="sugg isugg" data-isugg="${i}"></div>${showWho ? `<div class="ln-who"><button type="button" class="who-chip${(l.shares || []).some((x) => x.who) ? ' on' : ''}" data-who="${i}" aria-label="Für wen: ${esc(shareLabel(l))}">${svg('people')}${esc(shareLabel(l))}</button></div>` : ''}`).join('')}
     <div class="sum"><span>Summe</span><span class="ln-amt big">${eur(t)}</span></div>
     <button type="button" class="perf" data-key="back" aria-label="Bekomme ich zurück">${svg('scissors')}Bekomme ich zurück${F.backs.length ? '' : `<span class="perf-add">${svg('plus')}</span>`}</button>
     ${backRows}
@@ -944,7 +948,17 @@ function refreshArea() {
 }
 function bindArea() {
   const a = $('#f-area'); if (!a) return;
-  $$('[data-lname]', a).forEach((inp) => inp.addEventListener('input', () => { F.lines[+inp.dataset.lname].name = inp.value; }));
+  $$('[data-lname]', a).forEach((inp) => {
+    const i = +inp.dataset.lname; const box = $(`[data-isugg="${i}"]`, a);
+    const fill = () => {
+      if (!box) return;
+      box.innerHTML = itemSuggest(inp.value).map((x) => `<button type="button" class="sg" data-ipick="${esc(x.name)}" data-ic="${x.c}">${esc(x.name)} · ${eur(x.c)}</button>`).join('');
+      $$('[data-ipick]', box).forEach((c) => { c.onpointerdown = (e) => e.preventDefault(); c.onclick = () => { const l = F.lines[i]; if (!l) return; l.name = c.dataset.ipick; if (!l.expr) l.expr = centsToInput(+c.dataset.ic); inp.blur(); vibrate(8); refreshArea(); const s = $('#f-save'); if (s) s.disabled = !(fAmount() > 0); }; });
+    };
+    inp.addEventListener('input', () => { F.lines[i].name = inp.value; fill(); });
+    inp.addEventListener('focus', fill);
+    inp.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== inp && box) box.innerHTML = ''; }, 150));
+  });
   $$('[data-act]', a).forEach((b) => b.onclick = () => { const [sec, i] = b.dataset.act.split(':'); F.act = { sec, i: +i }; vibrate(6); refreshArea(); });
   if ($('#f-bon', a)) $('#f-bon', a).onclick = () => pickBon();
   $$('[data-who]', a).forEach((b) => b.onclick = () => assignSheet(+b.dataset.who));
@@ -1140,7 +1154,7 @@ function saveEntry(btn) {
     }
     if (isOut) { syncBacks(owner, F.backs, F.cat, monthOf(F.date || todayStr())); ensurePeople(F.backs.map((b) => b.who)); }
     else if (owner.backs) { syncBacks(owner, [], F.cat, curMonth()); }
-  }, { after: () => { if (!isPlan) bKey = keyFor(bKey[0], F.date); goBack(); } });
+  }, { after: () => { if (!isPlan) bKey = keyFor(bKey[0], F.date); goBack(); setTimeout(checkBudgetWarnings, 1200); } });
 }
 /** „Bekomme ich zurück“ ↔ offene Rückzahlungen in Geplant abgleichen (ohne festes Datum, abhaken sobald das Geld da ist) */
 function syncBacks(owner, backs, cat, month) {

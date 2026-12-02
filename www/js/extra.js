@@ -37,12 +37,14 @@ VIEWS.einstellungen = {
         ${tog('s-lock', st.lock, 'lock', 'App-Sperre mit Fingerabdruck')}
         ${st.lock ? `<div class="chips" style="padding:2px 2px 8px">${[[0, 'Sofort'], [60, 'nach 1 Min'], [300, 'nach 5 Min']].map(([v, l]) => `<button type="button" class="chip${st.lockDelay === v ? ' on' : ''}" data-ldel="${v}">${l}</button>`).join('')}</div>` : ''}
         ${tog('s-rbio', st.revealBio !== false, 'finger', 'Aufdecken mit Fingerabdruck')}
+        ${tog('s-recents', st.hideRecents !== false, 'eyeOff', 'In „Zuletzt verwendet“ verdecken', 'Kein Kontostand im Vorschaubild der App-Übersicht')}
         ${onlyApp('Fingerabdruck')}`)}
 
       ${sec('remind', 'bell', '#E8902E', 'Erinnerungen', st.remind ? 'Um ' + esc(st.remindTime || '09:00') + ' Uhr' : 'Aus', `
         ${tog('s-remind', st.remind, 'bell', 'Bei Fälligkeit erinnern')}
         ${st.remind ? `<label class="field glass time-field"><span class="grow">Uhrzeit</span><input type="time" id="s-rtime" value="${esc(st.remindTime || '09:00')}"></label>` : ''}
-        ${tog('s-recap', st.monthRecap !== false, 'chart', 'Monatsrückblick', 'Am 1. jedes Monats eine Mitteilung')}
+        ${tog('s-recap', st.monthRecap !== false, 'chart', 'Rückblicke', 'Montags für die Woche, am Monatsanfang, zum Jahresende')}
+        ${tog('s-bwarn', st.budgetWarn !== false, 'target', 'Budget-Warnung', 'Bei 80 % und wenn ein Budget überschritten ist')}
         ${onlyApp('Mitteilungen')}`)}
 
       ${sec('widget', 'home', '#2F6FD6', 'Widget', isNative() ? (st.widgetGlass ? 'Glas mit deinem Hintergrund' : 'Ohne Glas-Hintergrund') : 'Nur in der App', `
@@ -130,6 +132,8 @@ VIEWS.einstellungen = {
     $('#s-avail').onclick = () => set('availOn', !st.availOn);
     if ($('#s-avail-cfg')) $('#s-avail-cfg').onclick = () => availSheet();
     $('#s-csv').onclick = () => exportCSV();
+    $('#s-recents').onclick = () => { set('hideRecents', st.hideRecents === false); applyRecentsPrivacy(); };
+    $('#s-bwarn').onclick = () => set('budgetWarn', st.budgetWarn === false);
     $('#s-recap').onclick = () => { set('monthRecap', st.monthRecap === false); syncNotifications(); };
     $('#s-wglass').onclick = () => { if (!isNative()) { toast('Das Widget gibt es nur in der App'); return; } pickWidgetWallpaper(); };
     if ($('#s-wglass-x')) $('#s-wglass-x').onclick = () => clearWidgetWallpaper();

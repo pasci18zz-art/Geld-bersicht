@@ -15,6 +15,8 @@ import com.google.mlkit.vision.text.Text;
 import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
+import androidx.exifinterface.media.ExifInterface;
+import java.io.ByteArrayInputStream;
 
 /** Bon lesen mit Googles Texterkennung im Handy (offline). Gibt jede Zeile mit Position zurück. */
 @CapacitorPlugin(name = "BonOcr")
@@ -38,8 +40,19 @@ public class BonOcrPlugin extends Plugin {
         opts.inSampleSize = sample;
         Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
         if (bmp == null) { call.reject("Bild nicht lesbar"); return; }
+        // Handyfotos: Drehung aus den Foto-Daten (EXIF) übernehmen, dazu die von der App gewünschte Drehung
+        int rot = 0;
+        try {
+            ExifInterface ex = new ExifInterface(new ByteArrayInputStream(bytes));
+            int o = ex.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+            if (o == ExifInterface.ORIENTATION_ROTATE_90) rot = 90;
+            else if (o == ExifInterface.ORIENTATION_ROTATE_180) rot = 180;
+            else if (o == ExifInterface.ORIENTATION_ROTATE_270) rot = 270;
+        } catch (Exception ignored) {}
+        Integer extra = call.getInt("rotate", 0);
+        rot = (rot + (extra == null ? 0 : extra)) % 360;
         final TextRecognizer rec = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
-        rec.process(InputImage.fromBitmap(bmp, 0))
+        rec.process(InputImage.fromBitmap(bmp, rot))
             .addOnSuccessListener(text -> {
                 JSArray lines = new JSArray();
                 for (Text.TextBlock b : text.getTextBlocks()) {
