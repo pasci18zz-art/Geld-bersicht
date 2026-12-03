@@ -29,9 +29,9 @@ function balanceCardHTML() {
   const res = st.income - st.net;
   return `<section class="card glass balance${hid ? ' locked' : ' open'}" id="bal" role="button" tabindex="0" aria-label="${hid ? 'Kontostand anzeigen' : 'Kontostand ' + eur(bal)}">
     ${(() => {
-      const av = S.settings.availOn ? availInfo() : null; const big = av ? av.avail : bal;
+      const av = S.settings.availOn ? availInfo() : null; const big = bal;
       return `<div class="bal-amount${big < 0 ? ' neg' : ''}">${hid ? '<span class="bal-mask">•••,••&nbsp;€</span>' : `<span data-count="${big}">${eur(big)}</span>`}</div>
-      ${av ? `<div class="bal-real"><span class="small">Kontostand</span> <b>${money(bal, { force: true })}</b></div>` : ''}`;
+      ${av ? `<div class="bal-real"><span class="small">verfügbar</span> <b class="${av.avail < 0 ? 'neg' : ''}">${money(av.avail, { force: true })}</b></div>` : ''}`;
     })()}
     <div class="bal-split">${['online', 'bar'].map((a) => { const v = balanceOf(a); const unset = a === 'online' && S.settings.startBalance == null; return `<div class="bal-part" ${unset ? '' : `data-acct="${a}" role="button" tabindex="0" aria-label="${a === 'bar' ? 'Bar' : 'Konto'} ansehen"`}>
       <span class="bp-ic">${svg(a === 'bar' ? 'banknote' : 'bank')}</span>
@@ -430,6 +430,7 @@ VIEWS.details = {
     const nextDisabled = isLatest(key);
     return `<div class="page">
       <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><h1 class="center">${isIn ? 'Einnahmen' : 'Ausgaben'}</h1>${eyeBtnHTML()}</div>
+      <div class="seg-top">${segHTML([['out', 'Ausgaben'], ['in', 'Einnahmen']], mode, 'data-dm', 'aria-label="Ausgaben oder Einnahmen"')}</div>
       ${segHTML([['d', 'Tage'], ['w', 'Woche'], ['m', 'Monat'], ['y', 'Jahr']], key[0], 'data-dt')}
       ${daysChipsHTML(key, 'data-dn')}
       <div class="month-nav">
@@ -439,7 +440,6 @@ VIEWS.details = {
       </div>
       <section class="card glass big-chart">
         ${donutHTML(items, { size: 268, stroke: 28, label: isIn ? 'Einnahmen' : 'Netto', valueHTML: money(total), sub: !isIn && st.refund ? money(st.gross) + ' − ' + money(st.refund) + ' zurück' : '', emptyText: isIn ? 'Keine Einnahmen' : 'Keine Ausgaben' })}
-        ${segHTML([['out', 'Ausgaben'], ['in', 'Einnahmen']], mode, 'data-dm')}
       </section>
       <section class="card glass pad-s">
         ${list.length ? list.map((x, i) => {
@@ -786,7 +786,7 @@ function loadSlip(x) {
 }
 function slipKey(k) {
   // Keine Zeile aktiv (z. B. nach dem Bon): Zahl tippen beginnt einen neuen Posten
-  if (!fLine() && k !== 'back') { if (!/^[\d,]$/.test(k)) return; F.lines.push({ name: '', expr: '' }); F.act = { sec: 'item', i: F.lines.length - 1 }; }
+  if (!fLine() && k !== 'back') { if (!/^[\d,]$/.test(k)) return; F.lines.push(withShares({ name: '', expr: '' }, F.lines[F.lines.length - 1])); F.act = { sec: 'item', i: F.lines.length - 1 }; }
   const L = fLine();
   if (k !== 'back' && (!L || L.got)) return;
   const e = L.expr; const last = e.slice(-1); const cur = e.split(/[+×]/).pop();
@@ -804,7 +804,7 @@ function slipKey(k) {
   } else if (k === 'line') {
     if (!calcExpr(e)) return;
     const list = F.act.sec === 'back' ? F.backs : F.lines;
-    list.splice(F.act.i + 1, 0, F.act.sec === 'back' ? { who: '', expr: '' } : { name: '', expr: '' });
+    list.splice(F.act.i + 1, 0, F.act.sec === 'back' ? { who: '', expr: '' } : withShares({ name: '', expr: '' }, list[F.act.i]));
     F.act.i++;
   } else if (k === 'back') {
     if (F.act.sec === 'back') { F.act = { sec: 'item', i: F.lines.length - 1 }; return; }
@@ -865,6 +865,7 @@ VIEWS.neu = {
     : canPlan ? `<button type="button" class="plan-btn glass${F.plan ? ' on' : ''}" id="f-plan" aria-pressed="${F.plan}" aria-label="Erst planen">${svg('calendar')}<span>Planen</span></button>` : '<span class="spacer"></span>'}
       </div>
       ${editing ? '' : segHTML(F.mode === 'plan' ? [['out', 'Ausgabe'], ['in', 'Einnahme']] : [['out', 'Ausgabe'], ['in', 'Einnahme'], ['refund', 'Zurück'], ['transfer', 'Umbuchen']], F.kind, 'data-fk', 'aria-label="Art"')}
+      ${F.kind === 'out' ? `<div class="for-row" id="f-for">${forRowHTML()}</div>` : ''}
       <div id="f-area">${areaHTML()}</div>
       ${F.kind === 'transfer' ? '' : `<div class="hscroll cat-pick no-swipe" role="radiogroup" aria-label="Kategorie">${cats.map((c) => `<button type="button" class="cat-chip${c.id === F.cat ? ' on' : ''}" data-fc="${c.id}" role="radio" aria-checked="${c.id === F.cat}" style="--c:${c.color}">${catIcon(c, 46)}<span>${esc(c.name)}</span></button>`).join('')}
         <button type="button" class="cat-chip add" id="f-newcat"><span class="cat-ic" style="--c:var(--sub);width:46px;height:46px">${svg('plus')}</span><span>Neu</span></button></div>`}
@@ -900,7 +901,7 @@ VIEWS.neu = {
       learnPickAcct(); refreshMeta(); refreshQuick();
     });
     if ($('#f-newcat')) $('#f-newcat').onclick = () => catSheet(null, F.kind === 'in' ? 'in' : 'out', (id) => { F.cat = id; render(false); });
-    bindArea(); bindMeta(); bindDock(); refreshQuick();
+    bindArea(); bindMeta(); bindDock(); refreshQuick(); bindForRow();
     bindDockAway();
   }
 };
@@ -941,7 +942,7 @@ function areaHTML() {
 }
 function refreshArea() {
   const a = $('#f-area'); if (!a) return;
-  a.innerHTML = areaHTML(); bindArea();
+  a.innerHTML = areaHTML(); bindArea(); refreshFor();
   const s = $('#f-save'); if (s) s.disabled = !(fAmount() > 0);
   const bk = $('#dock [data-key="back"]');
   if (bk) { bk.outerHTML = backKeyHTML(); bindDockKeys(); }

@@ -227,3 +227,113 @@ function wrapEntryHTML(year) {
     ${months.length ? `<div class="hscroll no-swipe rc-strip">${months.reverse().map((x) => `<button type="button" class="rc-chip" data-wrap="m${x.m}"><span class="b">${MONTHS_S[+x.m.slice(5) - 1]}</span><span class="small ${x.res >= 0 ? 'pos' : 'neg'}">${money(x.res, { sign: x.res >= 0 ? '+' : '-' })}</span></button>`).join('')}</div>` : ''}
   </section>`;
 }
+
+/* ================= „Für wen?“ beim Eintragen ================= */
+/** Neue Zeile übernimmt, für wen die Zeile davor war */
+const withShares = (line, from) => (from && from.shares ? Object.assign(line, { shares: from.shares.map((x) => Object.assign({}, x)) }) : line);
+/** Für wen ist der ganze Zettel? (null = Posten sind unterschiedlich verteilt) */
+function forState() {
+  const sig = (l) => (l.shares || []).filter((x) => x.w > 0).map((x) => x.who.toLowerCase()).sort().join('|');
+  if (!F.lines.length) return [''];
+  const s0 = sig(F.lines[0]);
+  if (!F.lines.every((l) => sig(l) === s0)) return null;
+  const sh = (F.lines[0].shares || []).filter((x) => x.w > 0);
+  return sh.length ? sh.map((x) => x.who) : [''];
+}
+function forRowHTML() {
+  const sel = forState();
+  const pool = nameSuggest(personPool(), '', []).slice(0, 8);
+  (sel || []).forEach((n) => { if (n && !pool.some((p) => p.toLowerCase() === n.toLowerCase())) pool.unshift(n); });
+  const on = (n) => !!sel && sel.some((x) => x.toLowerCase() === n.toLowerCase());
+  return `<span class="for-lbl">Für</span><div class="hscroll no-swipe for-chips">
+    <button type="button" class="chip${on('') ? ' on' : ''}" data-for="">${on('') ? svg('check') : ''}Mich</button>
+    ${pool.map((n) => `<button type="button" class="chip for-p${on(n) ? ' on' : ''}" data-for="${esc(n)}">${avatarOf(n, 22)}${esc(n)}</button>`).join('')}
+    <button type="button" class="chip" data-for-new aria-label="Andere Person">${svg('plus')}</button></div>`;
+}
+function refreshFor() { const r = $('#f-for'); if (!r) return; r.innerHTML = forRowHTML(); bindForRow(); }
+function setFor(sel) {
+  if (!sel.length) sel = [''];
+  F.lines.forEach((l) => { if (sel.length === 1 && sel[0] === '') delete l.shares; else l.shares = sel.map((w) => ({ who: w, w: 1 })); });
+  rebuildAutoBacks(); vibrate(8);
+  const a = $('#f-area'); if (a) { a.innerHTML = areaHTML(); bindArea(); }
+  refreshFor();
+}
+function bindForRow() {
+  const r = $('#f-for'); if (!r) return;
+  $$('[data-for]', r).forEach((b) => b.onclick = () => {
+    let sel = forState() || [''];
+    const n = b.dataset.for; const has = sel.some((x) => x.toLowerCase() === n.toLowerCase());
+    if (n === '') sel = has ? sel.filter((x) => x !== '') : sel.concat(['']);
+    else if (has) sel = sel.filter((x) => x.toLowerCase() !== n.toLowerCase());
+    else if (sel.length === 1 && sel[0] === '') sel = [n]; // erste Person ersetzt „Mich“
+    else sel = sel.concat([n]);
+    setFor(sel);
+  });
+  const nb = $('[data-for-new]', r);
+  if (nb) nb.onclick = () => openSheet(`<h2>Für wen?</h2><label class="field glass">${svg('people')}<span class="sr">Name</span><input id="fn-name" placeholder="Name" maxlength="30" autocomplete="off" enterkeyhint="done"></label><button type="button" class="btn" id="fn-ok">${svg('check')}Übernehmen</button>`, (el) => {
+    const i = $('#fn-name', el); setTimeout(() => i.focus(), 80);
+    const ok = () => { const n = i.value.trim(); if (!n) { i.focus(); return; } closeSheet(); let sel = forState() || ['']; if (sel.length === 1 && sel[0] === '') sel = []; if (!sel.some((x) => x.toLowerCase() === n.toLowerCase())) sel.push(n); setFor(sel); };
+    $('#fn-ok', el).onclick = ok; i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ok(); } });
+  });
+}
+
+/* ================= Personen: was schuldet wer, was kam schon zurück ================= */
+function personHistory(name) {
+  const k = String(name || '').trim().toLowerCase(); const is = (n) => String(n || '').trim().toLowerCase() === k;
+  const owed = [];
+  // Bons und Kassenzettel
+  S.tx.forEach((t) => (t.backs || []).forEach((b) => {
+    if (!is(b.who)) return;
+    const items = (t.lines || []).filter((l) => (l.shares || []).some((x) => is(x.who))).map((l) => l.name).filter(Boolean);
+    owed.push({ date: t.date, ts: t.ts || 0, amount: b.c, what: items.length ? items.join(', ') : (t.title || t.payee || catById(t.cat).name), planId: b.planId, txId: t.id, cat: t.cat });
+  }));
+  // Von Hand eingetragen („Wer schuldet dir was?“)
+  S.plans.filter((p) => p.kind === 'refund' && is(p.payee) && !p.fromId && !String(p.id).startsWith('mo'))
+    .forEach((p) => owed.push({ date: p.created || (p.month || curMonth()) + '-01', ts: 0, amount: p.amount, what: p.title || 'Mitgebracht', planId: p.id, cat: p.cat }));
+  // Aus dem alten Schulden-Tab
+  const pp = S.people.find((x) => is(x.name));
+  if (pp) S.debts.filter((d) => d.personId === pp.id && d.type !== 'pay').forEach((d) => owed.push({ date: d.date, ts: d.ts || 0, amount: d.amount, what: d.text || 'Mitgebracht', cat: 'c_lidl' }));
+  const paid = S.tx.filter((t) => t.kind === 'refund' && is(t.payee)).map((t) => ({ date: t.date, ts: t.ts || 0, amount: t.amount, acct: acctOf(t), planId: t.planId, snap: t.planSnap, txId: t.id }));
+  // Schon ganz bezahlte Einträge, die es sonst nirgends mehr gibt
+  const known = new Set(owed.map((o) => o.planId).filter(Boolean));
+  paid.forEach((t) => { if (t.planId && !known.has(t.planId) && !String(t.planId).startsWith('mo') && t.snap) { known.add(t.planId); owed.push({ date: t.date, ts: (t.ts || 1) - 1, amount: t.snap.amount, what: t.snap.title || 'Mitgebracht', cat: t.snap.cat }); } });
+  const rows = owed.map((o) => Object.assign({ type: 'owe' }, o)).concat(paid.map((p) => Object.assign({ type: 'pay' }, p)))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.ts - b.ts || (a.type === 'owe' ? -1 : 1));
+  let run = 0; rows.forEach((r) => { run += r.type === 'owe' ? r.amount : -r.amount; r.run = run; });
+  const open = S.plans.filter((p) => p.kind === 'refund' && is(p.payee)).reduce((s, p) => s + refundLeft(p), 0);
+  return { rows: rows.reverse(), open, owed: owed.reduce((s, o) => s + o.amount, 0), paid: paid.reduce((s, p) => s + p.amount, 0), plans: S.plans.filter((p) => p.kind === 'refund' && is(p.payee) && refundLeft(p) > 0) };
+}
+VIEWS.pers = {
+  nav: null,
+  html(arg) {
+    const name = decodeURIComponent(arg || ''); const h = personHistory(name); const p = personByName(name);
+    return `<div class="page">
+      <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><span class="grow"></span>${eyeBtnHTML()}${p ? `<button type="button" class="icon-btn glass" id="pe-edit" aria-label="Person bearbeiten">${svg('edit')}</button>` : ''}</div>
+      <section class="card glass pers-hero">
+        ${avatarOf(name, 72)}
+        <h1>${esc(name)}</h1>
+        <span class="small">${h.open > 0 ? 'schuldet dir noch' : 'alles beglichen'}</span>
+        <span class="pers-open${h.open > 0 ? ' pos' : ''}">${money(h.open, { force: true })}</span>
+        <div class="stat3 inner two"><div><span class="small">Für ${esc(name)} ausgelegt</span><span class="b">${money(h.owed)}</span></div><div><span class="small">Zurückbekommen</span><span class="b pos">${money(h.paid)}</span></div></div>
+      </section>
+      <div class="two-btns">
+        ${h.open > 0 ? `<button type="button" class="btn" id="pe-get">${svg('check')}Geld bekommen</button>` : ''}
+        <button type="button" class="btn ghost" id="pe-add">${svg('plus')}Mitgebracht</button>
+      </div>
+      <section class="card glass pad-s"><h2 class="h2">Verlauf</h2>
+        ${h.rows.length ? h.rows.map((r, i) => r.type === 'owe'
+    ? `<button type="button" class="row pers-row2" ${r.txId ? `data-ptx="${r.txId}"` : ''} style="--i:${i}">${catIcon(catById(r.cat || 'c_lidl'), 38)}<span class="grow"><span class="r-title ell">${esc(r.what)}</span><span class="r-sub">${dateLabel(r.date)} · ausgelegt</span></span><span class="pers-amt"><b>${money(r.amount, { sign: '+' })}</b><span class="small">Stand ${money(r.run, { force: true })}</span></span></button>`
+    : `<button type="button" class="row pers-row2" ${r.txId ? `data-ptx="${r.txId}"` : ''} style="--i:${i}"><span class="cat-ic" style="--c:var(--pos);width:38px;height:38px">${svg('coins')}</span><span class="grow"><span class="r-title">Bekommen</span><span class="r-sub">${dateLabel(r.date)} · ${r.acct === 'bar' ? 'bar' : 'aufs Konto'}</span></span><span class="pers-amt"><b class="pos">${money(r.amount, { sign: '-' })}</b><span class="small">Stand ${money(r.run, { force: true })}</span></span></button>`).join('')
+    : emptyHTML('people', 'Noch nichts mit ' + esc(name) + '.')}
+      </section>
+    </div>`;
+  },
+  mount(arg) {
+    const name = decodeURIComponent(arg || ''); const p = personByName(name);
+    $('#back').onclick = () => goBack();
+    if ($('#pe-edit')) $('#pe-edit').onclick = () => personEditSheet(p.id);
+    if ($('#pe-get')) $('#pe-get').onclick = () => receiveSheet(name, personHistory(name).plans);
+    $('#pe-add').onclick = () => debtSheet(name);
+    $$('[data-ptx]').forEach((b) => b.onclick = () => go('neu/e' + b.dataset.ptx));
+  }
+};

@@ -1003,3 +1003,23 @@ button.mini:active { transform: scale(.93); }
 .wr-tile b { font-size: 15px; font-weight: 800; line-height: 1.15; }
 .wr-tile:active { transform: scale(.95); }
 .wr-card b .amt, .wr-n .amt, .wr-p .amt, .wr-tr .amt { font: inherit; color: inherit; letter-spacing: inherit; }
+
+/* 3.13 */
+.seg-top { margin-top: -4px; }
+.for-row { display: flex; align-items: center; gap: 8px; margin: -6px 0 -2px; }
+.for-lbl { font-weight: 800; font-size: 13px; color: var(--sub); flex-shrink: 0; padding-left: 4px; }
+.for-chips { flex: 1; min-width: 0; gap: 6px; padding: 4px 2px; margin: 0; }
+.for-chips .chip { flex: 0 0 auto; min-height: 36px; gap: 6px; padding: 0 12px 0 8px; }
+.for-chips .chip:first-child { padding-left: 12px; }
+.for-chips .chip svg { width: 15px; height: 15px; }
+.for-chips .avatar { flex-shrink: 0; }
+.of-link { width: 100%; border: none; background: none; color: var(--text); text-align: left; }
+.of-link > svg { width: 18px; height: 18px; color: var(--sub); flex-shrink: 0; }
+.pers-hero { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 22px 18px 16px; text-align: center; }
+.pers-hero h1 { margin: 8px 0 0; font-size: 26px; font-weight: 800; }
+.pers-open { font-family: var(--font-num); font-size: 40px; font-weight: 600; line-height: 1.1; }
+.pers-open.pos { color: var(--pos); }
+.pers-row2 { width: 100%; border: none; background: none; color: var(--text); text-align: left; }
+.pers-amt { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; white-space: nowrap; }
+.pers-amt b { font-family: var(--font-num); font-weight: 600; font-size: 16px; }
+.bal-real b.neg { color: var(--neg); }

@@ -2,8 +2,14 @@
 'use strict';
 
 /* ================= Was ist neu ================= */
-const APP_VERSION = '3.12';
+const APP_VERSION = '3.13';
 const CHANGELOG = [
+  { v: '3.13', title: 'Personen & Mitbringen', items: [
+    ['people', 'Für wen?', 'Beim Eintragen einer Ausgabe steht unter dem Zettel „Für: Mich · Lena · Tim …“. Antippen – fertig, der Betrag kommt automatisch unter „Bekomme ich zurück“.'],
+    ['list', 'Verlauf pro Person', 'Auf der Lidl-Seite oder unter Einstellungen → Personen eine Person antippen: was du für sie ausgelegt hast, was zurückkam, und der Stand nach jedem Schritt.'],
+    ['bank', 'Kontostand bleibt groß', 'Groß steht wieder der echte Kontostand, darunter klein, was verfügbar ist.'],
+    ['chart', 'Oben umschalten', 'In der großen Übersicht wechselst du oben zwischen Ausgaben und Einnahmen.']
+  ] },
   { v: '3.12', title: 'Rückblick & schlauer eintragen', items: [
     ['sparkle', 'Rückblick wie eine Story', 'In der Auswertung: deine Woche, dein Monat, dein Jahr – Ausgaben, Einnahmen, Top-Kategorien, Lieblingsladen, teuerster Tag. Tippen zum Weiterblättern, halten zum Anhalten.'],
     ['repeat', 'Die App lernt mit', 'Unter den Kategorien stehen Vorschläge für das, was öfter vorkommt (z. B. Nachhilfe 15 €). Und Bar oder Konto wird so gewählt, wie du es in der Kategorie meistens machst.'],
@@ -373,8 +379,8 @@ VIEWS.offen = {
       ${gpSegHTML('offen')}
       ${groups.length ? `<section class="card glass of-total"><span class="small">Insgesamt</span><span class="of-sum">${money(total, { force: true })}</span><span class="small">von ${groups.length} ${groups.length === 1 ? 'Person' : 'Personen'}</span></section>
       ${groups.map((g, gi) => `<section class="card glass pad-s of-person" style="--i:${gi}">
-        <div class="of-head">${avatarOf(g.name)}<span class="grow"><span class="b block">${esc(g.name)}</span><span class="small">${g.plans.length} ${g.plans.length === 1 ? 'Eintrag' : 'Einträge'}</span></span>
-          <span class="of-left">${money(g.left, { force: true })}</span></div>
+        <button type="button" class="of-head of-link" data-pers="${esc(g.name)}">${avatarOf(g.name)}<span class="grow"><span class="b block">${esc(g.name)}</span><span class="small">${g.plans.length} ${g.plans.length === 1 ? 'Eintrag' : 'Einträge'} · Verlauf ansehen</span></span>
+          <span class="of-left">${money(g.left, { force: true })}</span>${svg('next')}</button>
         ${g.plans.map((p, i) => refundItemHTML(p, i)).join('')}
         <button type="button" class="btn of-get" data-ofget="${esc(g.key)}">${svg('check')}Geld bekommen</button>
       </section>`).join('')}`
@@ -383,6 +389,7 @@ VIEWS.offen = {
   },
   mount() {
     bindGpSeg();
+    $$('[data-pers]').forEach((b) => b.onclick = () => go('pers/' + encodeURIComponent(b.dataset.pers)));
     $('#of-add').onclick = () => debtSheet(); if ($('#of-add2')) $('#of-add2').onclick = () => debtSheet();
     $$('[data-ofget]').forEach((b) => b.onclick = () => { const g = openByPerson().find((x) => x.key === b.dataset.ofget); if (g) receiveSheet(g.name, g.plans); });
     $$('[data-ofp]').forEach((b) => b.onclick = () => {
@@ -424,8 +431,8 @@ function paySheet(name, plans, iconHTML, heading) {
   });
 }
 /** Jemand schuldet mir etwas, ohne Bon (z. B. etwas mitgebracht) */
-function debtSheet() {
-  const d = { who: '', amt: '', cat: S.cats.some((c) => c.id === 'c_lidl') ? 'c_lidl' : defaultCatOf('out'), title: '' };
+function debtSheet(prefill) {
+  const d = { who: prefill || '', amt: '', cat: S.cats.some((c) => c.id === 'c_lidl') ? 'c_lidl' : defaultCatOf('out'), title: '' };
   openSheet('<div id="db-body"></div>', (el) => {
     const draw = () => {
       $('#db-body', el).innerHTML = `<h2>Wer schuldet dir was?</h2>
@@ -447,7 +454,7 @@ function debtSheet() {
         if (!(amount > 0)) { $('#db-amt', el).focus(); return; }
         closeSheet();
         commit(`${name} schuldet dir ${eur(amount)}`, () => {
-          S.plans.push({ id: uid(), kind: 'refund', amount, cat: d.cat, title: d.title.trim(), payee: name, date: null, repeat: 'none', acct: 'bar', month: curMonth(), auto: false });
+          S.plans.push({ id: uid(), kind: 'refund', amount, cat: d.cat, title: d.title.trim(), payee: name, date: null, repeat: 'none', acct: 'bar', month: curMonth(), auto: false, created: todayStr() });
           ensurePeople([name]);
         });
       };
@@ -474,7 +481,7 @@ VIEWS.personen = {
   mount() {
     $('#back').onclick = () => goBack();
     $('#pp-add').onclick = () => personEditSheet(); if ($('#pp-add2')) $('#pp-add2').onclick = () => personEditSheet();
-    $$('[data-pp]').forEach((b) => b.onclick = () => personEditSheet(b.dataset.pp));
+    $$('[data-pp]').forEach((b) => b.onclick = () => { const p = S.people.find((x) => x.id === b.dataset.pp); if (p) go('pers/' + encodeURIComponent(p.name)); });
     const move = (i, d) => { const j = i + d; if (j < 0 || j >= S.people.length) return; vibrate(6); commit('', () => { const a = S.people; [a[i], a[j]] = [a[j], a[i]]; }, { undo: false }); };
     $$('[data-ppu]').forEach((b) => b.onclick = () => move(+b.dataset.ppu, -1));
     $$('[data-ppd]').forEach((b) => b.onclick = () => move(+b.dataset.ppd, 1));

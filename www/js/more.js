@@ -256,7 +256,7 @@ function availSheet() {
       const tog = (id, on, icon, label, sub) => `<button type="button" class="toggle-row" id="${id}" aria-pressed="${!!on}">${svg(icon)}<span class="grow">${label}${sub ? `<span class="small block">${sub}</span>` : ''}</span><span class="switch"></span></button>`;
       const row = (label, v, sign, cls, off) => `<div class="bil-row${off ? ' off' : ''}"><span>${label}</span><span class="b ${cls}">${money(v, { sign, force: true })}</span></div>`;
       $('#av-body', el).innerHTML = `<h2>Kontostand auf der Startseite</h2>
-        ${tog('av-on', st.availOn, 'bank', 'Verfügbares Geld zeigen', 'Groß steht, was wirklich frei ist – darunter der echte Kontostand')}
+        ${tog('av-on', st.availOn, 'bank', 'Verfügbares Geld zeigen', 'Unter dem Kontostand steht, was wirklich frei ist')}
         ${st.availOn && info ? `<div class="label">Eingerechnet wird</div>
         ${tog('av-out', a.out, 'arrowOut', 'Geplante Ausgaben abziehen', info.planOut ? eur(info.planOut) + ' verplant' : 'gerade nichts geplant')}
         ${a.out || a.in ? `<div class="chips av-until">${[['month', 'Bis Monatsende'], ['30', 'Nächste 30 Tage'], ['all', 'Alles Geplante']].map(([v, l]) => `<button type="button" class="chip${a.until === v ? ' on' : ''}" data-avu="${v}">${l}</button>`).join('')}</div>` : ''}
