@@ -2,8 +2,14 @@
 'use strict';
 
 /* ================= Was ist neu ================= */
-const APP_VERSION = '3.13';
+const APP_VERSION = '3.14';
 const CHANGELOG = [
+  { v: '3.14', title: 'Liquid Glass & Zuordnen', items: [
+    ['people', 'Profilbild, dann Artikel', 'Beim Bon oben ein Profilbild antippen, dann die Artikel. Jedes Tippen ist ein Stück – der Rest bleibt bei dir. Lange drücken: alles für diese Person.'],
+    ['chart', 'Bilanz', 'In der großen Übersicht gibt es zwischen Ausgaben und Einnahmen jetzt „Bilanz“: Plus oder Minus, was rein- und rausging und der Verlauf.'],
+    ['sparkle', 'Liquid Glass', 'Unter Einstellungen → Aussehen: kein Glas, Frosted oder Liquid Glass mit echter Lichtbrechung am Rand.'],
+    ['star', 'Tipps an der Stelle', 'Neues wird jetzt direkt dort erklärt, wo es ist – in einer Sprechblase.']
+  ] },
   { v: '3.13', title: 'Personen & Mitbringen', items: [
     ['people', 'Für wen?', 'Beim Eintragen einer Ausgabe steht unter dem Zettel „Für: Mich · Lena · Tim …“. Antippen – fertig, der Betrag kommt automatisch unter „Bekomme ich zurück“.'],
     ['list', 'Verlauf pro Person', 'Auf der Lidl-Seite oder unter Einstellungen → Personen eine Person antippen: was du für sie ausgelegt hast, was zurückkam, und der Stand nach jedem Schritt.'],
@@ -101,10 +107,9 @@ VIEWS.neuigkeiten = {
 /** Nach einem Update einmal zeigen (nicht bei der allerersten Installation) */
 function maybeShowNews() {
   if (S.settings.seenVersion === APP_VERSION) return false;
-  const show = HAD_DATA;
+  // Neues wird jetzt direkt an der Stelle erklärt (Sprechblasen, siehe glass.js) – die Liste gibt es in den Einstellungen
   S.settings.seenVersion = APP_VERSION; save();
-  if (show) { go('neuigkeiten', 'fwd'); setTimeout(() => window.scrollTo(0, 0), 60); }
-  return show;
+  return false;
 }
 
 /* ================= Texterkennung (Google ML Kit im Handy, offline) ================= */

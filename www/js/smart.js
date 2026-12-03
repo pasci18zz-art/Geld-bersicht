@@ -228,51 +228,87 @@ function wrapEntryHTML(year) {
   </section>`;
 }
 
-/* ================= „Für wen?“ beim Eintragen ================= */
-/** Neue Zeile übernimmt, für wen die Zeile davor war */
-const withShares = (line, from) => (from && from.shares ? Object.assign(line, { shares: from.shares.map((x) => Object.assign({}, x)) }) : line);
-/** Für wen ist der ganze Zettel? (null = Posten sind unterschiedlich verteilt) */
-function forState() {
-  const sig = (l) => (l.shares || []).filter((x) => x.w > 0).map((x) => x.who.toLowerCase()).sort().join('|');
-  if (!F.lines.length) return [''];
-  const s0 = sig(F.lines[0]);
-  if (!F.lines.every((l) => sig(l) === s0)) return null;
-  const sh = (F.lines[0].shares || []).filter((x) => x.w > 0);
-  return sh.length ? sh.map((x) => x.who) : [''];
+/* ================= „Für wen?“: Profilbild antippen, dann die Artikel ================= */
+/** Wie viele Stück? „0,89×3“ oder „3×0,89“ → 3 */
+function lineQty(l) {
+  const m = String(l.expr || '').replace(/\s/g, '').match(/^(?:(\d+)×[\d,.]+|[\d,.]+×(\d+))$/);
+  const n = m ? +(m[1] || m[2]) : 1;
+  return n >= 2 && n <= 99 ? n : 1;
+}
+/** Ein Tippen = ein Stück für diese Person, der Rest bleibt bei mir */
+function paintLine(i, who) {
+  const l = F.lines[i]; if (!l || !who || calcExpr(l.expr) <= 0) return;
+  const q = lineQty(l); const k = who.toLowerCase();
+  let sh = (l.shares || []).filter((x) => x.w > 0 && x.who).map((x) => ({ who: x.who, w: x.w }));
+  let used = sh.reduce((s, x) => s + x.w, 0);
+  if (used > q) { sh = []; used = 0; } // vorher geteilt (z. B. halbe-halbe) → neu verteilen
+  const me = sh.find((x) => x.who.toLowerCase() === k);
+  if (q === 1) sh = me && sh.length === 1 ? [] : [{ who, w: 1 }];
+  else if (used < q) { if (me) me.w++; else sh.push({ who, w: 1 }); }
+  else if (me) sh = sh.filter((x) => x !== me); // alles verteilt → nochmal tippen nimmt es wieder weg
+  else { const big = sh.slice().sort((x, y) => y.w - x.w)[0]; big.w--; sh = sh.filter((x) => x.w > 0); sh.push({ who, w: 1 }); }
+  used = sh.reduce((s, x) => s + x.w, 0);
+  if (!sh.length) delete l.shares; else l.shares = used < q ? sh.concat([{ who: '', w: q - used }]) : sh;
+  rebuildAutoBacks(); vibrate(8);
+}
+/** Lange drücken: der ganze Zettel für diese Person */
+function paintAll(who) {
+  const k = who.toLowerCase();
+  const all = F.lines.every((l) => calcExpr(l.expr) <= 0 || ((l.shares || []).length === 1 && l.shares[0].who.toLowerCase() === k));
+  F.lines.forEach((l) => { if (calcExpr(l.expr) > 0) { if (all) delete l.shares; else l.shares = [{ who, w: lineQty(l) }]; } });
+  rebuildAutoBacks();
+}
+const unitsOf = (who) => { const k = who.toLowerCase(); return F.lines.reduce((s, l) => s + (l.shares || []).filter((x) => x.who && x.who.toLowerCase() === k).reduce((a, x) => a + x.w, 0), 0); };
+function whoBadgesHTML(l) {
+  const q = lineQty(l); const sh = (l.shares || []).filter((x) => x.w > 0);
+  if (!sh.length || (sh.length === 1 && !sh[0].who)) return `${svg('people')}Ich`;
+  return sh.map((x) => (x.who ? `<span class="wb">${avatarOf(x.who, 20)}${q > 1 ? '×' + x.w : esc(x.who)}</span>` : `<span class="wb me">Ich${q > 1 ? ' ×' + x.w : ''}</span>`)).join('');
+}
+function paintLineHTML(l, i) {
+  const k = F.paint.toLowerCase(); const mine = (l.shares || []).some((x) => x.who && x.who.toLowerCase() === k);
+  const has = (l.shares || []).some((x) => x.who);
+  return `<button type="button" class="ln item paint${mine ? ' got' : ''}" data-paint="${i}" aria-label="${esc(l.name || 'Posten ' + (i + 1))} für ${esc(F.paint)}"><span class="nm">${esc(l.name || 'Posten ' + (i + 1))}</span><span class="dots"></span><span class="ln-amt">${hasOp(l.expr) ? `<small>${exprShow(l.expr)} =</small>` : ''}${eur(calcExpr(l.expr))}</span></button>${has ? `<div class="ln-who"><span class="who-chip on">${whoBadgesHTML(l)}</span></div>` : ''}`;
+}
+function forPool() {
+  const names = S.people.map((p) => p.name);
+  const add = (n) => { if (n && !names.some((m) => m.toLowerCase() === n.toLowerCase())) names.push(n); };
+  F.lines.forEach((l) => (l.shares || []).forEach((x) => add(x.who)));
+  if (F.paint) add(F.paint);
+  nameSuggest(personPool(), '', []).forEach((n) => { if (names.length < 10) add(n); });
+  return names;
 }
 function forRowHTML() {
-  const sel = forState();
-  const pool = nameSuggest(personPool(), '', []).slice(0, 8);
-  (sel || []).forEach((n) => { if (n && !pool.some((p) => p.toLowerCase() === n.toLowerCase())) pool.unshift(n); });
-  const on = (n) => !!sel && sel.some((x) => x.toLowerCase() === n.toLowerCase());
-  return `<span class="for-lbl">Für</span><div class="hscroll no-swipe for-chips">
-    <button type="button" class="chip${on('') ? ' on' : ''}" data-for="">${on('') ? svg('check') : ''}Mich</button>
-    ${pool.map((n) => `<button type="button" class="chip for-p${on(n) ? ' on' : ''}" data-for="${esc(n)}">${avatarOf(n, 22)}${esc(n)}</button>`).join('')}
-    <button type="button" class="chip" data-for-new aria-label="Andere Person">${svg('plus')}</button></div>`;
+  const act = F.paint ? F.paint.toLowerCase() : '';
+  return `<div class="hscroll no-swipe for-avs${act ? ' painting' : ''}">${forPool().map((n) => {
+    const u = unitsOf(n); const on = act === n.toLowerCase();
+    return `<button type="button" class="for-av${on ? ' on' : ''}" data-for="${esc(n)}" aria-pressed="${on}" aria-label="${esc(n)}${u ? ', ' + u + ' zugeordnet' : ''}">${avatarOf(n, 42)}${u ? `<i class="for-n">${u}</i>` : ''}${on ? `<span class="for-name">${esc(n)}</span>` : ''}</button>`;
+  }).join('')}<button type="button" class="for-av add" data-for-new aria-label="Andere Person"><span class="avatar">${svg('plus')}</span></button></div>`;
 }
-function refreshFor() { const r = $('#f-for'); if (!r) return; r.innerHTML = forRowHTML(); bindForRow(); }
-function setFor(sel) {
-  if (!sel.length) sel = [''];
-  F.lines.forEach((l) => { if (sel.length === 1 && sel[0] === '') delete l.shares; else l.shares = sel.map((w) => ({ who: w, w: 1 })); });
-  rebuildAutoBacks(); vibrate(8);
-  const a = $('#f-area'); if (a) { a.innerHTML = areaHTML(); bindArea(); }
-  refreshFor();
+function refreshFor() {
+  const r = $('#f-for'); if (!r) return;
+  const old = $('.for-avs', r); const sl = old ? old.scrollLeft : 0;
+  r.innerHTML = forRowHTML(); const nw = $('.for-avs', r); if (nw) nw.scrollLeft = sl;
+  bindForRow();
+}
+function forTap(n) {
+  if (F.lines.length === 1) { paintLine(0, n); F.paint = null; } // nur ein Posten → gleich zuordnen
+  else F.paint = F.paint && F.paint.toLowerCase() === n.toLowerCase() ? null : n;
+  vibrate(8); refreshArea();
 }
 function bindForRow() {
   const r = $('#f-for'); if (!r) return;
-  $$('[data-for]', r).forEach((b) => b.onclick = () => {
-    let sel = forState() || [''];
-    const n = b.dataset.for; const has = sel.some((x) => x.toLowerCase() === n.toLowerCase());
-    if (n === '') sel = has ? sel.filter((x) => x !== '') : sel.concat(['']);
-    else if (has) sel = sel.filter((x) => x.toLowerCase() !== n.toLowerCase());
-    else if (sel.length === 1 && sel[0] === '') sel = [n]; // erste Person ersetzt „Mich“
-    else sel = sel.concat([n]);
-    setFor(sel);
+  $$('[data-for]', r).forEach((b) => {
+    let tm = null; let long = false;
+    b.onpointerdown = () => { long = false; clearTimeout(tm); tm = setTimeout(() => { long = true; paintAll(b.dataset.for); F.paint = null; vibrate(25); refreshArea(); }, 480); };
+    const stop = () => clearTimeout(tm);
+    b.onpointerup = stop; b.onpointerleave = stop; b.onpointercancel = stop;
+    b.oncontextmenu = (e) => e.preventDefault();
+    b.onclick = () => { if (long) { long = false; return; } forTap(b.dataset.for); };
   });
   const nb = $('[data-for-new]', r);
   if (nb) nb.onclick = () => openSheet(`<h2>Für wen?</h2><label class="field glass">${svg('people')}<span class="sr">Name</span><input id="fn-name" placeholder="Name" maxlength="30" autocomplete="off" enterkeyhint="done"></label><button type="button" class="btn" id="fn-ok">${svg('check')}Übernehmen</button>`, (el) => {
     const i = $('#fn-name', el); setTimeout(() => i.focus(), 80);
-    const ok = () => { const n = i.value.trim(); if (!n) { i.focus(); return; } closeSheet(); let sel = forState() || ['']; if (sel.length === 1 && sel[0] === '') sel = []; if (!sel.some((x) => x.toLowerCase() === n.toLowerCase())) sel.push(n); setFor(sel); };
+    const ok = () => { const n = i.value.trim(); if (!n) { i.focus(); return; } closeSheet(); ensurePeople([n]); save(); forTap(personByName(n) ? personByName(n).name : n); };
     $('#fn-ok', el).onclick = ok; i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ok(); } });
   });
 }

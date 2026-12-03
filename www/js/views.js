@@ -39,7 +39,7 @@ function balanceCardHTML() {
     <div class="bal-row">
       <button type="button" class="mini pos" data-go="details/${keyFor('m')}~in" aria-label="Einnahmen diesen Monat">${svg('arrowIn')}${money(st.income, { sign: '+' })}</button>
       <button type="button" class="mini neg" data-go="details/${keyFor('m')}" aria-label="Ausgaben diesen Monat">${svg('arrowOut')}${money(st.net, { sign: '-' })}</button>
-      <button type="button" class="mini strong ${res >= 0 ? 'pos' : 'neg'}" data-go="bilanz/${keyFor('m')}" aria-label="Monatsbilanz">${res >= 0 ? 'Plus' : 'Minus'} ${money(res, { sign: res >= 0 ? '+' : '-' })}</button>
+      <button type="button" class="mini strong ${res >= 0 ? 'pos' : 'neg'}" data-go="details/${keyFor('m')}~sum" aria-label="Monatsbilanz">${res >= 0 ? 'Plus' : 'Minus'} ${money(res, { sign: res >= 0 ? '+' : '-' })}</button>
     </div>
   </section>`;
 }
@@ -416,6 +416,44 @@ VIEWS.buchungen = {
 };
 
 /* ================= Details (großes Diagramm) ================= */
+/** Bilanz: Plus oder Minus – und wie es zustande kam */
+function sumHTML(key, r, st) {
+  const res = st.income - st.net; const pos = res >= 0; const mx = Math.max(1, st.income, st.net);
+  const today = todayStr(); const end = r.to < today ? r.to : today;
+  const delta = {};
+  S.tx.forEach((t) => { const d = effDate(t); if (d < r.from || d > end) return; const x = t.kind === 'in' || t.kind === 'refund' ? t.amount : t.kind === 'out' ? -t.amount : 0; if (x) delta[d] = (delta[d] || 0) + x; });
+  const pts = []; let run = 0;
+  for (let d = r.from, n = 0; d <= end && n < 400; d = addDays(d, 1), n++) { run += delta[d] || 0; pts.push(run); }
+  let line = '';
+  if (pts.length > 1) {
+    const W = 320; const H = 96; const lo = Math.min(0, ...pts); const hi = Math.max(0, ...pts); const span = Math.max(1, hi - lo);
+    const X = (i) => (i / (pts.length - 1) * W).toFixed(1); const Y = (x) => (6 + (hi - x) / span * (H - 12)).toFixed(1);
+    const path = pts.map((x, i) => (i ? 'L' : 'M') + X(i) + ' ' + Y(x)).join(' ');
+    const cls = pts[pts.length - 1] >= 0 ? 'pos' : 'neg';
+    line = `<div class="bil-chart"><svg class="bil-line" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" class="zero"/><path d="${path} L${W} ${Y(0)} L0 ${Y(0)} Z" class="ar ${cls}"/><path d="${path}" class="ln ${cls}"/></svg>
+      <div class="between small"><span>${dateLabel(r.from)}</span><span>Verlauf</span><span>${dateLabel(end)}</span></div></div>`;
+  }
+  const rows = st.inList.map((x) => ({ cat: x.cat, v: x.net, isIn: true }))
+    .concat(st.outList.filter((x) => x.net > 0).map((x) => ({ cat: x.cat, v: x.net, isIn: false, refund: x.refund })))
+    .sort((a, b) => b.v - a.v);
+  const mr = Math.max(1, ...rows.map((x) => x.v));
+  return `<section class="card glass bil2">
+      <span class="small">${pos ? 'Plus gemacht' : 'Minus gemacht'}</span>
+      <span class="bil-res ${pos ? 'pos' : 'neg'}">${money(res, { sign: pos ? '+' : '-' })}</span>
+      <div class="bil-vs">
+        <div class="bv"><span class="small">Rein</span><span class="bar"><i style="width:${Math.round(st.income / mx * 100)}%;background:var(--pos)"></i></span><b class="pos">${money(st.income, { sign: '+' })}</b></div>
+        <div class="bv"><span class="small">Raus</span><span class="bar"><i style="width:${Math.round(st.net / mx * 100)}%;background:var(--neg)"></i></span><b class="neg">${money(st.net, { sign: '-' })}</b></div>
+      </div>
+      ${line}
+    </section>
+    <section class="card glass pad-s"><h2 class="h2">So kam es zustande</h2>
+      ${rows.length ? rows.map((x, i) => `<button type="button" class="row cat-row" data-cat="${x.cat.id}" style="--i:${i}">${catIcon(x.cat, 40)}
+        <span class="grow"><span class="between"><span class="r-title ell">${esc(x.cat.name)}</span><b class="${x.isIn ? 'pos' : 'neg'}">${money(x.v, { sign: x.isIn ? '+' : '-' })}</b></span>
+        <span class="bar"><i style="width:${Math.round(x.v / mr * 100)}%;background:${x.isIn ? 'var(--pos)' : 'var(--neg)'}"></i></span>
+        <span class="r-sub">${x.isIn ? 'Einnahme' : 'Ausgabe'}${!x.isIn && x.refund ? ' · ' + money(x.refund) + ' zurück' : ''}</span></span></button>`).join('') : emptyHTML('chart', 'In diesem Zeitraum gibt es nichts.')}
+    </section>`;
+}
+
 VIEWS.details = {
   nav: null,
   title: () => 'Übersicht',
@@ -429,8 +467,8 @@ VIEWS.details = {
     const maxNet = Math.max(1, ...list.map((x) => Math.max(0, x.net)));
     const nextDisabled = isLatest(key);
     return `<div class="page">
-      <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><h1 class="center">${isIn ? 'Einnahmen' : 'Ausgaben'}</h1>${eyeBtnHTML()}</div>
-      <div class="seg-top">${segHTML([['out', 'Ausgaben'], ['in', 'Einnahmen']], mode, 'data-dm', 'aria-label="Ausgaben oder Einnahmen"')}</div>
+      <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><h1 class="center">${mode === 'sum' ? 'Bilanz' : isIn ? 'Einnahmen' : 'Ausgaben'}</h1>${eyeBtnHTML()}</div>
+      <div class="seg-top">${segHTML([['out', 'Ausgaben'], ['sum', 'Bilanz'], ['in', 'Einnahmen']], mode, 'data-dm', 'aria-label="Ausgaben, Bilanz oder Einnahmen"')}</div>
       ${segHTML([['d', 'Tage'], ['w', 'Woche'], ['m', 'Monat'], ['y', 'Jahr']], key[0], 'data-dt')}
       ${daysChipsHTML(key, 'data-dn')}
       <div class="month-nav">
@@ -438,7 +476,7 @@ VIEWS.details = {
         <span class="b">${esc(r.label)}</span>
         <button type="button" class="icon-btn sm" id="d-next" aria-label="Später" ${nextDisabled ? 'disabled' : ''}>${svg('next')}</button>
       </div>
-      <section class="card glass big-chart">
+      ${mode === 'sum' ? sumHTML(key, r, st) : `      <section class="card glass big-chart">
         ${donutHTML(items, { size: 268, stroke: 28, label: isIn ? 'Einnahmen' : 'Netto', valueHTML: money(total), sub: !isIn && st.refund ? money(st.gross) + ' − ' + money(st.refund) + ' zurück' : '', emptyText: isIn ? 'Keine Einnahmen' : 'Keine Ausgaben' })}
       </section>
       <section class="card glass pad-s">
@@ -453,12 +491,12 @@ VIEWS.details = {
               <span class="r-sub">${isIn ? share + ' %' : (x.refund ? `${money(x.gross)} bezahlt · ${money(x.refund)} zurück` : share + ' % deiner Ausgaben')}${budget ? ` · Budget ${money(budget)}` : ''}</span>
             </span></button>`;
   }).join('') : emptyHTML('chart', 'In diesem Zeitraum gibt es nichts.')}
-      </section>
+      </section>`}
     </div>`;
   },
   mount(arg) {
     const [key, mode = 'out'] = arg.split('~');
-    const to = (k, m) => replaceTo('details/' + k + (m === 'in' ? '~in' : ''), 'fade');
+    const to = (k, m) => replaceTo('details/' + k + (m === 'in' ? '~in' : m === 'sum' ? '~sum' : ''), 'fade');
     $('#back').onclick = () => goBack();
     $('#d-prev').onclick = () => to(shiftKey(key, -1), mode);
     $('#d-next').onclick = () => { if (!isLatest(key)) to(shiftKey(key, 1), mode); };
@@ -786,7 +824,7 @@ function loadSlip(x) {
 }
 function slipKey(k) {
   // Keine Zeile aktiv (z. B. nach dem Bon): Zahl tippen beginnt einen neuen Posten
-  if (!fLine() && k !== 'back') { if (!/^[\d,]$/.test(k)) return; F.lines.push(withShares({ name: '', expr: '' }, F.lines[F.lines.length - 1])); F.act = { sec: 'item', i: F.lines.length - 1 }; }
+  if (!fLine() && k !== 'back') { if (!/^[\d,]$/.test(k)) return; F.lines.push({ name: '', expr: '' }); F.act = { sec: 'item', i: F.lines.length - 1 }; }
   const L = fLine();
   if (k !== 'back' && (!L || L.got)) return;
   const e = L.expr; const last = e.slice(-1); const cur = e.split(/[+×]/).pop();
@@ -804,7 +842,7 @@ function slipKey(k) {
   } else if (k === 'line') {
     if (!calcExpr(e)) return;
     const list = F.act.sec === 'back' ? F.backs : F.lines;
-    list.splice(F.act.i + 1, 0, F.act.sec === 'back' ? { who: '', expr: '' } : withShares({ name: '', expr: '' }, list[F.act.i]));
+    list.splice(F.act.i + 1, 0, F.act.sec === 'back' ? { who: '', expr: '' } : { name: '', expr: '' });
     F.act.i++;
   } else if (k === 'back') {
     if (F.act.sec === 'back') { F.act = { sec: 'item', i: F.lines.length - 1 }; return; }
@@ -932,7 +970,7 @@ function areaHTML() {
   return `<div class="slipwrap"><section class="slip${single ? ' single' : ''}" aria-label="Kassenzettel">
     ${!F.editId && !F.bon ? `<div class="slip-top"><button type="button" class="bon-btn" id="f-bon">${svg('receipt')}Bon</button></div>` : ''}
     ${F.bon ? `<div class="slip-top"><span class="bon-stat${bonOk === false ? ' bad' : ''}">${svg(bonOk === false ? 'receipt' : 'check')}${esc(F.bon.store || 'Bon')}${F.bon.total != null ? ' · ' + eur(F.bon.total) : ''}</span><button type="button" class="bon-btn" id="f-bon" aria-label="Anderen Bon lesen">${svg('receipt')}</button></div>` : ''}
-    ${F.lines.map((l, i) => `<div class="ln item${isAct('item', i) ? ' live' : ''}"><input class="nm" data-lname="${i}" placeholder="${single ? 'Was?' : 'Posten ' + (i + 1)}" value="${esc(l.name)}" maxlength="30" autocomplete="off" aria-label="Name von Posten ${i + 1}"><span class="dots"></span>${amtHTML(l.expr, 'item', i, '')}${F.lines.length > 1 ? `<button type="button" class="ln-x" data-ldel="${i}" aria-label="Posten löschen">${svg('close')}</button>` : '<span class="ln-x"></span>'}</div><div class="sugg isugg" data-isugg="${i}"></div>${showWho ? `<div class="ln-who"><button type="button" class="who-chip${(l.shares || []).some((x) => x.who) ? ' on' : ''}" data-who="${i}" aria-label="Für wen: ${esc(shareLabel(l))}">${svg('people')}${esc(shareLabel(l))}</button></div>` : ''}`).join('')}
+    ${F.lines.map((l, i) => F.paint ? paintLineHTML(l, i) : `<div class="ln item${isAct('item', i) ? ' live' : ''}"><input class="nm" data-lname="${i}" placeholder="${single ? 'Was?' : 'Posten ' + (i + 1)}" value="${esc(l.name)}" maxlength="30" autocomplete="off" aria-label="Name von Posten ${i + 1}"><span class="dots"></span>${amtHTML(l.expr, 'item', i, '')}${F.lines.length > 1 ? `<button type="button" class="ln-x" data-ldel="${i}" aria-label="Posten löschen">${svg('close')}</button>` : '<span class="ln-x"></span>'}</div><div class="sugg isugg" data-isugg="${i}"></div>${showWho ? `<div class="ln-who"><button type="button" class="who-chip${(l.shares || []).some((x) => x.who) ? ' on' : ''}" data-who="${i}" aria-label="Für wen: ${esc(shareLabel(l))}">${whoBadgesHTML(l)}</button></div>` : ''}`).join('')}
     <div class="sum"><span>Summe</span><span class="ln-amt big">${eur(t)}</span></div>
     <button type="button" class="perf" data-key="back" aria-label="Bekomme ich zurück">${svg('scissors')}Bekomme ich zurück${F.backs.length ? '' : `<span class="perf-add">${svg('plus')}</span>`}</button>
     ${backRows}
@@ -963,6 +1001,7 @@ function bindArea() {
   $$('[data-act]', a).forEach((b) => b.onclick = () => { const [sec, i] = b.dataset.act.split(':'); F.act = { sec, i: +i }; vibrate(6); refreshArea(); });
   if ($('#f-bon', a)) $('#f-bon', a).onclick = () => pickBon();
   $$('[data-who]', a).forEach((b) => b.onclick = () => assignSheet(+b.dataset.who));
+  $$('[data-paint]', a).forEach((b) => b.onclick = () => { paintLine(+b.dataset.paint, F.paint); refreshArea(); });
   $$('[data-bauto]', a).forEach((b) => b.onclick = () => { const n = b.dataset.bauto.toLowerCase(); F.lines.forEach((l) => { if (l.shares) { l.shares = l.shares.filter((x) => x.who.toLowerCase() !== n); if (!l.shares.length || (l.shares.length === 1 && !l.shares[0].who)) delete l.shares; } }); rebuildAutoBacks(); vibrate(8); refreshArea(); });
   $$('[data-ldel]', a).forEach((b) => b.onclick = () => { const i = +b.dataset.ldel; F.lines.splice(i, 1); rebuildAutoBacks(); F.act = { sec: 'item', i: Math.min(F.act.sec === 'item' ? F.act.i : 0, F.lines.length - 1) }; vibrate(8); refreshArea(); });
   $$('[data-bdel]', a).forEach((b) => b.onclick = () => { F.backs.splice(+b.dataset.bdel, 1); if (F.act.sec === 'back') F.act = { sec: 'item', i: F.lines.length - 1 }; vibrate(8); refreshArea(); });

@@ -17,9 +17,10 @@ VIEWS.einstellungen = {
     return `<div class="page set-page">
       <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><h1 class="center">Einstellungen</h1>${eyeBtnHTML()}</div>
 
-      ${sec('look', 'sparkle', '#8A5BD6', 'Aussehen', { auto: 'Wie Handy', light: 'Hell', dark: 'Dunkel' }[st.theme] + (st.glass === false ? ' · ohne Glas' : '') + (st.motion === false ? ' · ohne Animationen' : ''), `
+      ${sec('look', 'sparkle', '#8A5BD6', 'Aussehen', { auto: 'Wie Handy', light: 'Hell', dark: 'Dunkel' }[st.theme] + ({ none: ' · ohne Glas', frost: ' · Frosted', liquid: ' · Liquid Glass' }[glassMode()]) + (st.motion === false ? ' · ohne Animationen' : ''), `
         ${segHTML([['auto', 'Wie Handy'], ['light', 'Hell'], ['dark', 'Dunkel']], st.theme, 'data-theme-pick', 'aria-label="Hell oder dunkel"')}
-        ${tog('s-glass', st.glass !== false, 'sparkle', 'Glas-Effekt', 'Aus = flüssiger auf älteren Handys')}
+        <div class="label">Glas</div>
+        ${segHTML([['none', 'Keine'], ['frost', 'Frosted'], ['liquid', 'Liquid Glass']], glassMode(), 'data-glass-pick', 'aria-label="Glas-Stil"')}
         ${tog('s-motion', st.motion !== false, 'bolt', 'Animationen')}`)}
 
       ${sec('hide', 'eyeOff', '#2F6FD6', 'Verstecken', st.privacy ? (inHideWindow() ? 'Zeitfenster an · gerade versteckt' : 'Zeitfenster an') : 'Nur mit dem Auge oben', `
@@ -81,6 +82,7 @@ VIEWS.einstellungen = {
 
       <section class="card glass pad-s">
         <button type="button" class="row" id="s-news">${catIcon({ color: 'var(--accent)', icon: 'sparkle' }, 40)}<span class="grow"><span class="r-title">Was ist neu</span><span class="r-sub">Version ${APP_VERSION}</span></span>${svg('next')}</button>
+        <button type="button" class="row" id="s-tips">${catIcon({ color: '#E0A526', icon: 'star' }, 40)}<span class="grow"><span class="r-title">Tipps nochmal zeigen</span><span class="r-sub">Sprechblasen an den neuen Stellen</span></span></button>
         <button type="button" class="row" id="s-privacy">${catIcon({ color: '#6B7C72', icon: 'lock' }, 40)}<span class="grow"><span class="r-title">Datenschutz</span><span class="r-sub">Alles bleibt auf deinem Handy</span></span>${svg('next')}</button>
       </section>
       <p class="small center-txt">Geld · Version ${APP_VERSION}${window.BUILD && window.BUILD !== 'dev' ? ' · Build ' + esc(window.BUILD) : ''} · offline</p>
@@ -92,7 +94,8 @@ VIEWS.einstellungen = {
     $('#back').onclick = () => goBack();
     $$('details.set-sec').forEach((d) => d.addEventListener('toggle', () => { if (d.open) setOpen.add(d.dataset.sec); else setOpen.delete(d.dataset.sec); }));
     $$('[data-theme-pick]').forEach((b) => b.onclick = () => { segMove(b); setTimeout(() => set('theme', b.dataset.themePick), 160); });
-    $('#s-glass').onclick = () => set('glass', st.glass === false);
+    $$('[data-glass-pick]').forEach((b) => b.onclick = () => { segMove(b); st.glassStyle = b.dataset.glassPick; st.glass = st.glassStyle !== 'none'; save(); setTimeout(() => render(false), 160); });
+    $('#s-tips').onclick = () => { st.tipsSeen = []; st.tipsOff = false; save(); toast('Die Tipps kommen wieder'); };
     $('#s-motion').onclick = () => set('motion', st.motion === false);
     $('#s-priv').onclick = () => set('privacy', !st.privacy);
     $$('[data-plim]').forEach((b) => b.onclick = () => set('privacyLimit', +b.dataset.plim));

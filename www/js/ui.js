@@ -230,6 +230,7 @@ function render(changed) {
   renderNav(v.nav);
   if (TAB_ORDER().includes(r.name)) prepPeeks();
   updateTopbar(v);
+  if (isNew && typeof tipsAfterRender === 'function') tipsAfterRender();
   if (changed) $$('[data-count]', view).forEach((el) => countUp(el, +el.dataset.count));
 }
 
@@ -479,7 +480,9 @@ function applyTheme() {
   if (st.theme === 'light' || st.theme === 'dark') root.dataset.theme = st.theme;
   else if (root.dataset.theme && root.dataset.mine) delete root.dataset.theme;
   if (st.theme === 'light' || st.theme === 'dark') root.dataset.mine = '1'; else delete root.dataset.mine;
-  root.classList.toggle('noglass', st.glass === false);
+  const gm = typeof glassMode === 'function' ? glassMode() : (st.glass === false ? 'none' : 'frost');
+  root.classList.toggle('noglass', gm === 'none'); root.classList.toggle('liquid', gm === 'liquid');
+  if (typeof lgSync === 'function') lgSync();
   root.classList.toggle('nomotion', !motionOn());
 }
 
