@@ -2,8 +2,14 @@
 'use strict';
 
 /* ================= Was ist neu ================= */
-const APP_VERSION = '3.14';
+const APP_VERSION = '3.15';
 const CHANGELOG = [
+  { v: '3.15', title: 'Statistik', items: [
+    ['bars', 'Statistik-Tab', 'Unten statt „Buchungen“: Plus/Minus, Kontostand-Verlauf, Einnahmen und Ausgaben als Balken – für jeden Zeitraum.'],
+    ['tag', 'Kategorien gegenüberstellen', 'Kategorien antippen und vergleichen: wann, wie oft und wie viel.'],
+    ['list', 'Buchungen über den Kontostand', 'Auf der Startseite den Kontostand antippen. Verstecken geht nur noch über das Auge.'],
+    ['sparkle', 'Liquid Glass, stärker', 'Mehr Lichtbrechung, klareres Glas, bunter Hintergrund oder eigenes Foto – und flüssiger.']
+  ] },
   { v: '3.14', title: 'Liquid Glass & Zuordnen', items: [
     ['people', 'Profilbild, dann Artikel', 'Beim Bon oben ein Profilbild antippen, dann die Artikel. Jedes Tippen ist ein Stück – der Rest bleibt bei dir. Lange drücken: alles für diese Person.'],
     ['chart', 'Bilanz', 'In der großen Übersicht gibt es zwischen Ausgaben und Einnahmen jetzt „Bilanz“: Plus oder Minus, was rein- und rausging und der Verlauf.'],

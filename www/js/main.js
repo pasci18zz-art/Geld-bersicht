@@ -196,8 +196,6 @@ function boot() {
   window.addEventListener('resize', () => { movePill($('#nav')); clearPeeks(); });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') goBack();
-    const t = e.target.closest && e.target.closest('[data-reveal]');
-    if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); requestReveal(); }
   });
 
   if (isNative()) {

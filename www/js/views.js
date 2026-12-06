@@ -27,7 +27,7 @@ function balanceCardHTML() {
   }
   const hid = hiddenNow();
   const res = st.income - st.net;
-  return `<section class="card glass balance${hid ? ' locked' : ' open'}" id="bal" role="button" tabindex="0" aria-label="${hid ? 'Kontostand anzeigen' : 'Kontostand ' + eur(bal)}">
+  return `<section class="card glass balance${hid ? ' locked' : ' open'}" id="bal" role="button" tabindex="0" aria-label="Kontostand${hid ? '' : ' ' + eur(bal)} – alle Buchungen ansehen">
     ${(() => {
       const av = S.settings.availOn ? availInfo() : null; const big = bal;
       return `<div class="bal-amount${big < 0 ? ' neg' : ''}">${hid ? '<span class="bal-mask">•••,••&nbsp;€</span>' : `<span data-count="${big}">${eur(big)}</span>`}</div>
@@ -44,15 +44,15 @@ function balanceCardHTML() {
   </section>`;
 }
 let homeSlide = 'out';
-function chartPaneHTML(kind) {
-  const r = rangeOf(keyFor(homePeriod)); const st = stats(r.from, r.to); const isIn = kind === 'in';
+function chartPaneHTML(kind, key, nLeg = 2) {
+  const r = rangeOf(key || keyFor(homePeriod)); const st = stats(r.from, r.to); const isIn = kind === 'in';
   const items = (isIn ? st.inList : st.outList).filter((x) => x.net > 0).map((x) => ({ cat: x.cat, value: x.net }));
   return `<div class="hc-pane" data-kind="${kind}">
     <h2 class="h2 hc-title">${isIn ? 'Einnahmen' : 'Ausgaben'}</h2>
     <div class="donut-btn hc-donut" role="button" tabindex="0" aria-label="${isIn ? 'Einnahmen' : 'Ausgaben'} groß ansehen">
       ${donutHTML(items, { size: 220, label: '', valueHTML: money(isIn ? st.income : st.net), sub: !isIn && st.refund ? money(st.refund, { sign: '-' }) + ' zurück' : '', emptyText: isIn ? 'Noch keine Einnahmen' : 'Noch keine Ausgaben', aria: (isIn ? 'Einnahmen' : 'Ausgaben') + ' nach Kategorie' })}
     </div>
-    ${items.length ? `<div class="legend">${items.slice(0, 2).map((x, i) => `<button type="button" class="leg" data-cat="${x.cat.id}" style="--i:${i}">${catIcon(x.cat, 32)}<span class="leg-txt"><span class="ell">${esc(x.cat.name)}</span>${money(x.value)}</span></button>`).join('')}</div>` : ''}
+    ${items.length ? `<div class="legend">${items.slice(0, nLeg).map((x, i) => `<button type="button" class="leg" data-cat="${x.cat.id}" style="--i:${i}">${catIcon(x.cat, 32)}<span class="leg-txt"><span class="ell">${esc(x.cat.name)}</span>${money(x.value)}</span></button>`).join('')}</div>` : ''}
   </div>`;
 }
 function homeChartHTML() {
@@ -86,8 +86,11 @@ function bindHomeChart() {
     el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
   });
   $$('#chart-card .leg[data-cat]').forEach((b) => b.onclick = () => go('kat/' + b.dataset.cat + '/' + keyFor(homePeriod)));
-  // Im Widget wischen: endlos Ausgaben ⇄ Einnahmen
-  const view = $('#hc-view'); const track = $('#hc-track'); if (!view) return;
+  bindSwipeCarousel($('#hc-view'), $('#hc-track'), () => { homeSlide = homeSlide === 'out' ? 'in' : 'out'; swapHomeChart(false); });
+}
+/** Im Diagramm wischen: endlos Ausgaben ⇄ Einnahmen (Startseite und Auswertung) */
+function bindSwipeCarousel(view, track, onCommit) {
+  if (!view || !track) return;
   let d = null;
   view.addEventListener('pointerdown', (e) => { if (!e.isPrimary) return; d = { id: e.pointerId, x: e.clientX, y: e.clientY, lock: null, dx: 0, pts: [] }; }, { passive: true });
   view.addEventListener('pointermove', (e) => {
@@ -114,7 +117,7 @@ function bindHomeChart() {
     const ms = motionOn() ? 300 : 0;
     track.style.transition = `transform ${ms}ms cubic-bezier(.22,.8,.3,1)`;
     track.style.transform = `translate3d(${commit ? (s.dx < 0 ? '-200%' : '0%') : '-100%'},0,0)`;
-    if (commit) { vibrate(6); setTimeout(() => { homeSlide = homeSlide === 'out' ? 'in' : 'out'; swapHomeChart(false); }, ms + 10); }
+    if (commit) { vibrate(6); setTimeout(onCommit, ms + 10); }
   };
   view.addEventListener('pointerup', end, { passive: true });
   view.addEventListener('pointercancel', end, { passive: true });
@@ -194,14 +197,14 @@ VIEWS.start = {
         const g = e.target.closest('[data-go], [data-acct]');
         if (g) { vibrate(6); go(g.dataset.go || 'konto/' + g.dataset.acct); return; }
         if (e.target.closest('[data-setbal]')) return;
-        if (hiddenNow()) requestReveal(); else hideAll();
+        vibrate(6); go('buchungen');
       };
       bal.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); bal.click(); } };
     }
     if ($('#bal-setup')) $('#bal-setup').onclick = () => balanceSheet();
     $$('[data-setbal]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); balanceSheet(); }));
     $('#to-settings').onclick = () => go('einstellungen');
-    $('#to-tx').onclick = () => tabTo('buchungen');
+    $('#to-tx').onclick = () => go('buchungen');
     if ($('#to-plans')) $('#to-plans').onclick = () => tabTo('geplant');
     if ($('#to-goals')) $('#to-goals').onclick = () => { goalsJump = true; tabTo('auswertung'); };
     if ($('#backup-hint')) $('#backup-hint').onclick = () => exportBackup();
@@ -246,11 +249,6 @@ function revealAll() {
   if (el) countUp(el, +el.dataset.count, 800);
 }
 function hideAll() { revealed = false; manualHide = true; render(false); }
-document.addEventListener('click', (e) => {
-  const t = e.target.closest && e.target.closest('[data-reveal]');
-  // Versteckter Betrag in einem Knopf (Diagramm, Zeile): der Knopf macht seine normale Aktion
-  if (t && !t.parentElement.closest('button, a, [role="button"]')) { e.preventDefault(); e.stopPropagation(); requestReveal(); }
-}, true);
 
 /** Chips für „Tage“: letzte 3, 7, 14, 21 oder 30 Tage */
 const DAY_CHOICES = [3, 7, 14, 21, 30];
@@ -371,13 +369,12 @@ function txListHTML() {
 }
 function refreshTxList() { const c = $('#tx-list'); c.innerHTML = txListHTML(); c.classList.remove('swap'); void c.offsetWidth; c.classList.add('swap'); bindTxRows(c); }
 VIEWS.buchungen = {
-  nav: 'buchungen',
+  nav: null,
   html() {
     const r = rangeOf(bKey); const st = stats(r.from, r.to);
     const isCur = isLatest(bKey);
     return `<div class="page">
-      <header class="hero"><div class="grow"><div class="sub">Einnahmen & Ausgaben</div><h1>Buchungen</h1></div>
-        <div class="hero-actions">${eyeBtnHTML()}<button type="button" class="icon-btn glass" id="b-import" aria-label="Kontoauszug importieren">${svg('upload')}</button></div></header>
+      <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><h1 class="center">Buchungen</h1>${eyeBtnHTML()}<button type="button" class="icon-btn glass" id="b-import" aria-label="Kontoauszug importieren">${svg('upload')}</button></div>
       ${segHTML([['d', 'Tage'], ['w', 'Woche'], ['m', 'Monat'], ['y', 'Jahr']], bKey[0], 'data-bp', 'aria-label="Zeitraum"')}
       ${daysChipsHTML(bKey, 'data-bn')}
       <div class="month-nav">
@@ -399,6 +396,7 @@ VIEWS.buchungen = {
     </div>`;
   },
   mount() {
+    $('#back').onclick = () => goBack();
     $('#b-prev').onclick = () => { bKey = shiftKey(bKey, -1); render(false); };
     $('#b-next').onclick = () => { if (!isLatest(bKey)) { bKey = shiftKey(bKey, 1); render(false); } };
     $$('[data-bn]').forEach((b) => b.onclick = () => { lastDaysN = +b.dataset.bn; bKey = daysKey(bKey, lastDaysN); render(false); });
@@ -552,15 +550,8 @@ VIEWS.auswertung = {
   nav: 'auswertung',
   html() {
     const y = String(aYear);
-    const months = []; let maxV = 0;
-    for (let i = 1; i <= 12; i++) {
-      const m = `${y}-${pad(i)}`; const r = rangeOf('m' + m); const st = stats(r.from, r.to);
-      months.push({ key: m, in: st.income, out: st.net, label: monthName(m), cur: m === curMonth() });
-      maxV = Math.max(maxV, st.income, st.net);
-    }
     const yr = rangeOf('y' + y); const ys = stats(yr.from, yr.to);
     const result = ys.income - ys.net;
-    const items = ys.outList.filter((x) => x.net > 0).map((x) => ({ cat: x.cat, value: x.net }));
     const cm = rangeOf(keyFor('m')); const cs = stats(cm.from, cm.to);
     const budgets = catsOf('out').filter((c) => c.budget > 0).map((c) => ({ c, b: budgetFor(c), used: Math.max(0, ((cs.outList.find((x) => x.cat.id === c.id) || {}).net) || 0) }));
     const isCurYear = y === todayStr().slice(0, 4);
@@ -571,29 +562,14 @@ VIEWS.auswertung = {
         <span class="b">${y}</span>
         <button type="button" class="icon-btn sm" id="y-next" aria-label="Nächstes Jahr" ${isCurYear ? 'disabled' : ''}>${svg('next')}</button>
       </div>
+      ${yearChartHTML()}
       <section class="card glass stat3">
         <div><span class="small">Einnahmen</span><span class="pos b">${money(ys.income, { sign: '+' })}</span></div>
         <div><span class="small">Ausgaben</span><span class="neg b">${money(ys.net, { sign: '-' })}</span></div>
         <div><span class="small">${result >= 0 ? 'Gespart' : 'Mehr ausgegeben'}</span><span class="b ${result >= 0 ? 'pos' : 'neg'}">${money(result, { sign: result >= 0 ? '+' : '-' })}</span></div>
       </section>
-      <section class="card glass pad">
-        <h2 class="h2">Monate <span class="legend-mini"><i class="dot-in"></i>Einnahmen <i class="dot-out"></i>Ausgaben</span></h2>
-        ${barsHTML(months, maxV)}
-      </section>
-      <section class="card glass pad year-donut">
-        <h2 class="h2">Ausgaben ${y} <button type="button" class="link" id="y-details">Details ${svg('next')}</button></h2>
-        <button type="button" class="donut-btn" id="y-open">${donutHTML(items, { size: 220, label: 'Netto', valueHTML: money(ys.net), sub: ys.refund ? money(ys.refund, { sign: '-' }) + ' zurück' : '', emptyText: 'Noch keine Ausgaben' })}</button>
-      </section>
-      <section class="card glass pad-s">
-        <h2 class="h2">Einnahmen ${y} <button type="button" class="link" id="y-in">Details ${svg('next')}</button></h2>
-        ${ys.inList.length ? ys.inList.map((x, i) => `<button type="button" class="row cat-row" data-icat="${x.cat.id}" style="--i:${i}">${catIcon(x.cat, 42)}<span class="grow"><span class="between"><span class="r-title ell">${esc(x.cat.name)}</span><span class="b pos">${money(x.net, { sign: '+' })}</span></span>
-          <span class="bar"><i style="width:${Math.round(x.net / Math.max(1, ys.inList[0].net) * 100)}%;background:${x.cat.color}"></i></span></span></button>`).join('') : emptyHTML('coins', 'Noch keine Einnahmen in diesem Jahr.')}
-      </section>
+      <button type="button" class="card glass row st-link" id="y-stat">${catIcon({ color: 'var(--accent)', icon: 'bars' }, 42)}<span class="grow"><span class="r-title">Monate vergleichen</span><span class="r-sub">Balken, Kontostand und Kategorien in der Statistik</span></span>${svg('next')}</button>
       ${wrapEntryHTML(y)}
-      <section class="card glass pad-s" id="goals">
-        <h2 class="h2">Sparziele <button type="button" class="link" id="g-add">${svg('plus')}Neu</button></h2>
-        ${S.goals.length ? S.goals.map((g, i) => goalRowHTML(g, i)).join('') : emptyHTML('flag', 'Spar auf etwas hin – z. B. Führerschein oder ein neues Handy.', '<button type="button" class="btn small-btn" id="g-add2">Sparziel anlegen</button>')}
-      </section>
       <section class="card glass pad-s">
         <h2 class="h2">Budgets ·${MONTHS[+curMonth().slice(5) - 1]} <button type="button" class="link" id="y-budgets">Ändern ${svg('next')}</button></h2>
         ${budgets.length ? budgets.map((b, i) => {
@@ -604,25 +580,48 @@ VIEWS.auswertung = {
             <span class="r-sub ${over ? 'neg' : ''}">${over ? money(b.used - b.b) + ' drüber' : 'noch ' + money(b.b - b.used) + ' frei'}${b.c.roll && carry ? ` · ${svg('repeat')} ${carry > 0 ? money(carry, { sign: '+' }) : money(-carry, { sign: '-' })} aus dem Vormonat` : ''}</span></span></div>`;
   }).join('') : emptyHTML('target', 'Noch keine Budgets. Lege fest, wie viel du pro Monat für eine Kategorie ausgeben willst.', '<button type="button" class="btn small-btn" id="y-budgets2">Budget festlegen</button>')}
       </section>
+      <section class="card glass pad-s" id="goals">
+        <h2 class="h2">Sparziele <button type="button" class="link" id="g-add">${svg('plus')}Neu</button></h2>
+        ${S.goals.length ? S.goals.map((g, i) => goalRowHTML(g, i)).join('') : emptyHTML('flag', 'Spar auf etwas hin – z. B. Führerschein oder ein neues Handy.', '<button type="button" class="btn small-btn" id="g-add2">Sparziel anlegen</button>')}
+      </section>
     </div>`;
   },
   mount() {
     $('#y-prev').onclick = () => { aYear--; render(true); };
     $('#y-next').onclick = () => { if (String(aYear) < todayStr().slice(0, 4)) { aYear++; render(true); } };
-    const yk = 'y' + aYear;
-    $('#y-details').onclick = () => go('details/' + yk);
-    $('#y-open').onclick = () => go('details/' + yk);
-    $('#y-in').onclick = () => go('details/' + yk + '~in');
-    $$('[data-icat]').forEach((b) => b.onclick = () => go('kat/' + b.dataset.icat + '/' + yk));
-    $$('.bar-col').forEach((b) => b.onclick = () => go('details/m' + b.dataset.month));
+    $('#y-stat').onclick = () => { STP.id = 'custom'; STP.from = aYear + '-01-01'; STP.to = aYear + '-12-31'; stPick = -1; tabTo('statistik'); };
     const tb = () => go('kategorien/out');
     $('#y-budgets').onclick = tb; if ($('#y-budgets2')) $('#y-budgets2').onclick = tb;
     $$('[data-wrap]').forEach((b) => b.onclick = () => go('wrapped/' + b.dataset.wrap));
     $('#g-add').onclick = () => goalSheet(); if ($('#g-add2')) $('#g-add2').onclick = () => goalSheet();
     $$('[data-goal]').forEach((b) => b.onclick = () => goalSheet(b.dataset.goal));
+    bindYearChart();
     if (goalsJump) { goalsJump = false; const g = $('#goals'); if (g) setTimeout(() => g.scrollIntoView({ behavior: motionOn() ? 'smooth' : 'auto', block: 'start' }), 260); }
   }
 };
+/** Jahres-Diagramm: wie auf der Startseite zur Seite wischen – Ausgaben ⇄ Einnahmen */
+let aSlide = 'out';
+function yearChartHTML() {
+  const key = 'y' + aYear; const other = aSlide === 'out' ? 'in' : 'out';
+  return `<section class="card glass chart-card" id="ychart-card">
+    <div class="hc-view no-swipe" id="yc-view" aria-roledescription="Karussell"><div class="hc-track" id="yc-track">${chartPaneHTML(other, key, 4)}${chartPaneHTML(aSlide, key, 4)}${chartPaneHTML(other, key, 4)}</div></div>
+    <div class="hc-dots" aria-hidden="true"><i class="${aSlide === 'out' ? 'on' : ''}"></i><i class="${aSlide === 'in' ? 'on' : ''}"></i></div>
+  </section>`;
+}
+function bindYearChart() {
+  const yk = 'y' + aYear;
+  $$('#ychart-card .hc-donut').forEach((el) => {
+    const kind = el.closest('.hc-pane').dataset.kind;
+    const open = () => go('details/' + yk + (kind === 'in' ? '~in' : ''));
+    el.onclick = (e) => { const s = e.target.closest('[data-dcat]'); if (s) { vibrate(8); go('kat/' + s.getAttribute('data-dcat') + '/' + yk); } else open(); };
+  });
+  $$('#ychart-card .leg[data-cat]').forEach((b) => b.onclick = () => go('kat/' + b.dataset.cat + '/' + yk));
+  bindSwipeCarousel($('#yc-view'), $('#yc-track'), () => {
+    aSlide = aSlide === 'out' ? 'in' : 'out';
+    const card = $('#ychart-card'); if (!card) return;
+    card.outerHTML = yearChartHTML(); bindYearChart(); animateDonuts($('#ychart-card'), true);
+  });
+}
 
 /* ================= Geplant ================= */
 function planRowHTML(p, i, compact) {

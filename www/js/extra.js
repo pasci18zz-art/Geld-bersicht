@@ -21,6 +21,8 @@ VIEWS.einstellungen = {
         ${segHTML([['auto', 'Wie Handy'], ['light', 'Hell'], ['dark', 'Dunkel']], st.theme, 'data-theme-pick', 'aria-label="Hell oder dunkel"')}
         <div class="label">Glas</div>
         ${segHTML([['none', 'Keine'], ['frost', 'Frosted'], ['liquid', 'Liquid Glass']], glassMode(), 'data-glass-pick', 'aria-label="Glas-Stil"')}
+        <div class="label">Hintergrund</div>
+        ${segHTML([['soft', 'Sanft'], ['vivid', 'Bunt'], ['photo', 'Foto']], bgStyle(), 'data-bg-pick', 'aria-label="Hintergrund"')}
         ${tog('s-motion', st.motion !== false, 'bolt', 'Animationen')}`)}
 
       ${sec('hide', 'eyeOff', '#2F6FD6', 'Verstecken', st.privacy ? (inHideWindow() ? 'Zeitfenster an · gerade versteckt' : 'Zeitfenster an') : 'Nur mit dem Auge oben', `
@@ -95,6 +97,7 @@ VIEWS.einstellungen = {
     $$('details.set-sec').forEach((d) => d.addEventListener('toggle', () => { if (d.open) setOpen.add(d.dataset.sec); else setOpen.delete(d.dataset.sec); }));
     $$('[data-theme-pick]').forEach((b) => b.onclick = () => { segMove(b); setTimeout(() => set('theme', b.dataset.themePick), 160); });
     $$('[data-glass-pick]').forEach((b) => b.onclick = () => { segMove(b); st.glassStyle = b.dataset.glassPick; st.glass = st.glassStyle !== 'none'; save(); setTimeout(() => render(false), 160); });
+    $$('[data-bg-pick]').forEach((b) => b.onclick = () => { const v = b.dataset.bgPick; if (v === 'photo') { pickBgPhoto(); return; } segMove(b); st.bgStyle = v; save(); bgSync(); });
     $('#s-tips').onclick = () => { st.tipsSeen = []; st.tipsOff = false; save(); toast('Die Tipps kommen wieder'); };
     $('#s-motion').onclick = () => set('motion', st.motion === false);
     $('#s-priv').onclick = () => set('privacy', !st.privacy);

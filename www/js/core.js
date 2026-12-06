@@ -76,6 +76,7 @@ const centsToInput = (c) => (c ? (c / 100).toFixed(2).replace('.', ',').replace(
 /* ---------- Symbole (eigene Strichzeichnungen, 24er Raster) ---------- */
 const I = {
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/>',
+  bars: '<path d="M3 21h18"/><rect x="4.5" y="11" width="3.6" height="7" rx="1.2"/><rect x="10.2" y="4.5" width="3.6" height="13.5" rx="1.2"/><rect x="15.9" y="8" width="3.6" height="10" rx="1.2"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>',
   calendar: '<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2.5v3M16 2.5v3"/>',
   chart: '<path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M15 3.4A9 9 0 0 1 20.6 9H15z"/>',
@@ -573,7 +574,7 @@ function money(c, o = {}) {
   const sign = o.sign === '+' ? '+' : o.sign === '-' ? '−' : (c < 0 ? '−' : '');
   const masked = isMasked(abs, o.force);
   const txt = masked ? '•••,•• €' : Math.floor(abs / 100).toLocaleString('de-DE') + ',' + pad(abs % 100) + ' €';
-  return `<span class="amt${masked ? ' masked' : ''}${o.cls ? ' ' + o.cls : ''}"${masked ? ' data-reveal title="Versteckt – zum Anzeigen tippen"' : ''}>${sign}${txt}</span>`;
+  return `<span class="amt${masked ? ' masked' : ''}${o.cls ? ' ' + o.cls : ''}"${masked ? ' title="Versteckt – mit dem Auge oben anzeigen"' : ''}>${sign}${txt}</span>`;
 }
 
 /* ---------- Beispieldaten (nur im Browser/Artefakt, klar gekennzeichnet) ---------- */
