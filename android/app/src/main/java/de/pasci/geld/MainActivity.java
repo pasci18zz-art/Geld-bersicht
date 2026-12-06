@@ -16,6 +16,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(BonOcrPlugin.class);
         registerPlugin(GeldWidgetPlugin.class);
         registerPlugin(AppPrivacyPlugin.class);
+        registerPlugin(HomeWallpaperPlugin.class);
         super.onCreate(savedInstanceState);
         AppPrivacyPlugin.apply(this, AppPrivacyPlugin.isOn(this));
         readShared(getIntent());

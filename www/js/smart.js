@@ -60,7 +60,7 @@ function refreshQuick() {
     } else F.amt = centsToInput(x.c);
     if (!F.title && x.title) F.title = x.title;
     if (!F.payee && x.payee) F.payee = x.payee;
-    if (!F.acctSet) F.acct = x.acct;
+    if (!F.acctSet && !isGs(x.acct)) F.acct = x.acct;
     refreshArea(); refreshMeta();
     const s = $('#f-save'); if (s) s.disabled = !(fAmount() > 0);
     const a = $('#f-amount'); if (a) { a.innerHTML = `${fSign().s}${esc(F.amt || '0')}<span class="cur">€</span>`; a.classList.remove('bump'); void a.offsetWidth; a.classList.add('bump'); }
@@ -70,7 +70,7 @@ function refreshQuick() {
 function learnPickAcct() {
   if (!F || F.editId || F.acctSet || F.kind === 'transfer') return;
   const a = learnAcct(F.kind, F.cat);
-  if (a) F.acct = a;
+  if (a && !isGs(a)) F.acct = a;
 }
 
 /* ================= Budget-Warnung ================= */
@@ -373,3 +373,58 @@ VIEWS.pers = {
     $$('[data-ptx]').forEach((b) => b.onclick = () => go('neu/e' + b.dataset.ptx));
   }
 };
+
+/* ================= Budget aus Einnahmen: x % der Einnahmen minus die festen Budgets = frei für den Rest ================= */
+function budgetCalc(cfg = S.settings.budgetCalc) {
+  if (!cfg) return null;
+  const m = curMonth(); const bm = cfg.base === 'prev' ? addMonth(m, -1) : m;
+  const br = rangeOf('m' + bm); const inc = stats(br.from, br.to).income;
+  const allowed = Math.round(inc * cfg.pct / 100);
+  const bcats = catsOf('out').filter((c) => c.budget > 0);
+  const budgets = bcats.reduce((s, c) => s + budgetFor(c), 0);
+  const free = allowed - budgets;
+  const cr = rangeOf('m' + m); const cs = stats(cr.from, cr.to);
+  const ids = new Set(bcats.map((c) => c.id));
+  const spent = cs.outList.filter((x) => !ids.has(x.cat.id)).reduce((s, x) => s + Math.max(0, x.net), 0);
+  return { inc, allowed, budgets, free, spent, left: free - spent, bm, pct: cfg.pct, base: cfg.base, n: bcats.length };
+}
+function budgetCalcHTML() {
+  const b = budgetCalc();
+  if (!b) return `<button type="button" class="row bc-card bc-cta" id="bc-card">${catIcon({ color: '#1E7D4E', icon: 'piggy' }, 40)}<span class="grow"><span class="r-title">Budget aus Einnahmen berechnen</span><span class="r-sub">Ein Teil deiner Einnahmen minus deine Budgets = frei für alles andere</span></span>${svg('next')}</button>`;
+  const p = b.free > 0 ? clamp(Math.round(b.spent / b.free * 100), 0, 100) : 100; const over = b.left < 0;
+  return `<button type="button" class="bc-card" id="bc-card" aria-label="Budget aus Einnahmen ändern">
+    <span class="between"><span class="r-title">Frei für alles andere</span><b class="bc-free ${b.free < 0 ? 'neg' : ''}">${money(b.free, { force: true })}</b></span>
+    <span class="bc-calc small">${b.pct} % von ${money(b.inc)} (${b.base === 'prev' ? 'Einnahmen ' + MONTHS[+b.bm.slice(5) - 1] : 'Einnahmen diesen Monat'}) = ${money(b.allowed)}${b.n ? ` − ${money(b.budgets)} Budgets` : ''}</span>
+    <span class="bar"><i style="width:${p}%;background:${over ? 'var(--neg)' : 'var(--accent)'}"></i></span>
+    <span class="r-sub ${over ? 'neg' : ''}">${money(b.spent)} ohne Budget ausgegeben · ${over ? money(-b.left) + ' drüber' : 'noch ' + money(b.left) + ' frei'}</span>
+  </button>`;
+}
+function budgetCalcSheet() {
+  const cur = S.settings.budgetCalc; const d = { pct: cur ? cur.pct : 70, base: cur ? cur.base : 'cur' };
+  openSheet('<div id="bc-body"></div>', (el) => {
+    const draw = () => {
+      const b = budgetCalc(d);
+      $('#bc-body', el).innerHTML = `
+        <div class="cs-head">${catIcon({ color: '#1E7D4E', icon: 'piggy' }, 52)}<div class="grow"><h2>Budget aus Einnahmen</h2><span class="small">Wie viel von dem, was reinkommt, darf raus?</span></div></div>
+        <div class="label">Einnahmen von</div>
+        ${segHTML([['cur', 'Diesem Monat'], ['prev', 'Letztem Monat']], d.base, 'data-bcb', 'aria-label="Welche Einnahmen"')}
+        <div class="label">Davon ausgeben</div>
+        <div class="bc-pct"><input type="range" id="bc-pct" min="0" max="100" step="5" value="${d.pct}" aria-label="Prozent der Einnahmen"><b id="bc-pv">${d.pct} %</b></div>
+        <div class="bc-sum card glass pad-s" id="bc-sum">${bcSumHTML(b)}</div>
+        <button type="button" class="btn" id="bc-save">${svg('check')}Übernehmen</button>
+        ${cur ? `<button type="button" class="btn ghost" id="bc-off">${svg('close')}Nicht mehr berechnen</button>` : ''}`;
+      $$('[data-bcb]', el).forEach((x) => x.onclick = () => { segMove(x); d.base = x.dataset.bcb; setTimeout(draw, 140); });
+      const r = $('#bc-pct', el);
+      r.oninput = () => { d.pct = +r.value; $('#bc-pv', el).textContent = d.pct + ' %'; $('#bc-sum', el).innerHTML = bcSumHTML(budgetCalc(d)); };
+      $('#bc-save', el).onclick = () => { closeSheet(); commit('Budget aus Einnahmen gespeichert', () => { S.settings.budgetCalc = { pct: d.pct, base: d.base }; }); };
+      if ($('#bc-off', el)) $('#bc-off', el).onclick = () => { closeSheet(); commit('Ausgeschaltet', () => { delete S.settings.budgetCalc; }); };
+    };
+    draw();
+  });
+}
+function bcSumHTML(b) {
+  return `<div class="bc-line"><span>Einnahmen</span><b>${money(b.inc, { force: true })}</b></div>
+    <div class="bc-line"><span>× ${b.pct} %</span><b>${money(b.allowed, { force: true })}</b></div>
+    <div class="bc-line"><span>− deine Budgets${b.n ? ' (' + b.n + ')' : ''}</span><b>${money(b.budgets, { force: true })}</b></div>
+    <div class="bc-line bc-res"><span>= frei für alles andere</span><b class="${b.free < 0 ? 'neg' : 'pos'}">${money(b.free, { force: true })}</b></div>`;
+}

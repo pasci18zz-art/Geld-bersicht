@@ -149,13 +149,12 @@ function backupDue() {
 VIEWS.start = {
   nav: 'start',
   html() {
-    const d = new Date(); const h = d.getHours();
-    const greet = h < 11 ? 'Guten Morgen' : h < 18 ? 'Hallo' : 'Guten Abend';
+    const d = new Date();
     const upcoming = S.plans.filter((p) => p.date && daysBetween(todayStr(), p.date) <= 14).sort(planOrder).slice(0, 2);
     const hid = hiddenNow();
     return `<div class="page">
-      <header class="hero">
-        <div class="grow"><div class="sub">${WD_L[d.getDay()]}, ${d.getDate()}. ${MONTHS[d.getMonth()]}</div><h1>${greet}</h1></div>
+      <header class="hero hero-home">
+        <div class="grow"><div class="sub">${WD_L[d.getDay()]}, ${d.getDate()}. ${MONTHS[d.getMonth()]}</div></div>
         <div class="hero-actions">
           ${eyeBtnHTML()}
           <button type="button" class="icon-btn glass" id="to-settings" aria-label="Einstellungen">${svg('gear')}</button>
@@ -374,7 +373,8 @@ VIEWS.buchungen = {
     const r = rangeOf(bKey); const st = stats(r.from, r.to);
     const isCur = isLatest(bKey);
     return `<div class="page">
-      <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><h1 class="center">Buchungen</h1>${eyeBtnHTML()}<button type="button" class="icon-btn glass" id="b-import" aria-label="Kontoauszug importieren">${svg('upload')}</button></div>
+      <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><h1 class="center">Buchungen</h1>${eyeBtnHTML()}<button type="button" class="icon-btn glass" id="b-gs" aria-label="Gutscheine">${svg('gift')}</button><button type="button" class="icon-btn glass" id="b-import" aria-label="Kontoauszug importieren">${svg('upload')}</button></div>
+      ${S.vouchers.some((v) => gsLeft(v) > 0) ? (() => { const n = S.vouchers.filter((v) => gsLeft(v) > 0).length; return `<button type="button" class="card glass row gv-link" id="b-gs2">${catIcon({ color: '#E0A526', icon: 'gift' }, 42)}<span class="grow"><span class="r-title">${n === 1 ? '1 Gutschein' : n + ' Gutscheine'}</span><span class="r-sub">${gsOn() ? 'Im Kontostand enthalten' : 'Nicht im Kontostand'}</span></span><b>${money(gsTotal(), { force: true })}</b>${svg('next')}</button>`; })() : ''}
       ${segHTML([['d', 'Tage'], ['w', 'Woche'], ['m', 'Monat'], ['y', 'Jahr']], bKey[0], 'data-bp', 'aria-label="Zeitraum"')}
       ${daysChipsHTML(bKey, 'data-bn')}
       <div class="month-nav">
@@ -396,6 +396,7 @@ VIEWS.buchungen = {
     </div>`;
   },
   mount() {
+    $('#b-gs').onclick = () => go('gutscheine'); if ($('#b-gs2')) $('#b-gs2').onclick = () => go('gutscheine');
     $('#back').onclick = () => goBack();
     $('#b-prev').onclick = () => { bKey = shiftKey(bKey, -1); render(false); };
     $('#b-next').onclick = () => { if (!isLatest(bKey)) { bKey = shiftKey(bKey, 1); render(false); } };
@@ -572,6 +573,7 @@ VIEWS.auswertung = {
       ${wrapEntryHTML(y)}
       <section class="card glass pad-s">
         <h2 class="h2">Budgets ·${MONTHS[+curMonth().slice(5) - 1]} <button type="button" class="link" id="y-budgets">Ändern ${svg('next')}</button></h2>
+        ${budgetCalcHTML()}
         ${budgets.length ? budgets.map((b, i) => {
     const p = b.b > 0 ? Math.round(b.used / b.b * 100) : 100; const over = b.used > b.b; const carry = b.b - b.c.budget;
     return `<div class="row budget-row" style="--i:${i}">${catIcon(b.c, 40)}<span class="grow">
@@ -589,9 +591,10 @@ VIEWS.auswertung = {
   mount() {
     $('#y-prev').onclick = () => { aYear--; render(true); };
     $('#y-next').onclick = () => { if (String(aYear) < todayStr().slice(0, 4)) { aYear++; render(true); } };
-    $('#y-stat').onclick = () => { STP.id = 'custom'; STP.from = aYear + '-01-01'; STP.to = aYear + '-12-31'; stPick = -1; tabTo('statistik'); };
+    $('#y-stat').onclick = () => { stTopic = 'rein'; STP.id = 'custom'; STP.from = aYear + '-01-01'; STP.to = aYear + '-12-31'; stPick = -1; tabTo('statistik'); };
     const tb = () => go('kategorien/out');
     $('#y-budgets').onclick = tb; if ($('#y-budgets2')) $('#y-budgets2').onclick = tb;
+    $('#bc-card').onclick = () => budgetCalcSheet();
     $$('[data-wrap]').forEach((b) => b.onclick = () => go('wrapped/' + b.dataset.wrap));
     $('#g-add').onclick = () => goalSheet(); if ($('#g-add2')) $('#g-add2').onclick = () => goalSheet();
     $$('[data-goal]').forEach((b) => b.onclick = () => goalSheet(b.dataset.goal));
@@ -884,6 +887,9 @@ VIEWS.neu = {
       Object.assign(F, { mode: 'plan', kind: arg.slice(5) === 'in' ? 'in' : 'out', date: addDays(t, 7) });
     } else if (arg === 'lidl') {
       F.kind = 'out'; F.cat = 'c_lidl';
+    } else if (arg.indexOf('gs-') === 0) {
+      const v = gsById(arg.slice(3)); F.kind = 'out';
+      if (v) { F.acct = 'gs:' + v.id; F.acctSet = true; F.payee = v.shop; }
     } else if (KIND_TITLES[arg]) F.kind = arg;
     if (!F.editId && F.kind === 'refund') F.acct = 'bar'; // Geld zurück kommt meistens bar
     if (!F.cat || !S.cats.some((c) => c.id === F.cat)) F.cat = defaultCatOf(F.kind);
@@ -1046,8 +1052,10 @@ function metaHTML() {
   if (F.kind === 'refund') btns.push(b('month', 'clock', F.month === curMonth() ? '' : MONTHS_S[+F.month.slice(5) - 1], 'Zählt für Monat'));
   else if (!wofuer) btns.push(b('title', 'tag', F.title, 'Bezeichnung'));
   btns.push(b('date', F.repeat ? 'repeat' : 'calendar', fDateShort(), fIsPlan() ? 'Fällig am' : 'Datum'));
-  const acctLabel = F.kind === 'transfer' ? (F.acct === 'online' ? '→ Bar' : '→ Konto') : (F.acct === 'bar' ? 'Bar' : 'Online');
-  btns.push(`<button type="button" class="ib glass filled acct" id="f-acct" aria-label="${F.kind === 'transfer' ? (F.acct === 'online' ? 'Vom Konto ins Bargeld' : 'Vom Bargeld aufs Konto') : 'Konto: ' + acctLabel}">${svg(F.acct === 'bar' ? 'banknote' : 'bank')}<span>${acctLabel}</span></button>`);
+  if (isGs(F.acct) && (F.kind !== 'out' || fIsPlan())) F.acct = 'online';
+  const gv = isGs(F.acct) ? gsById(F.acct.slice(3)) : null;
+  const acctLabel = F.kind === 'transfer' ? (F.acct === 'online' ? '→ Bar' : '→ Konto') : gv ? gv.shop : (F.acct === 'bar' ? 'Bar' : 'Online');
+  btns.push(`<button type="button" class="ib glass filled acct${gv ? ' gv' : ''}" id="f-acct" aria-label="${F.kind === 'transfer' ? (F.acct === 'online' ? 'Vom Konto ins Bargeld' : 'Vom Bargeld aufs Konto') : (gv ? 'Bezahlt mit Gutschein: ' : 'Konto: ') + esc(acctLabel)}">${svg(gv ? 'gift' : F.acct === 'bar' ? 'banknote' : 'bank')}<span>${esc(acctLabel)}</span></button>`);
   let panel = '';
   if (F.open === 'who') panel = `<div class="ipanel"><label class="field glass">${svg(F.kind === 'out' ? 'send' : 'people')}<span class="sr">${F.kind === 'out' ? 'An wen' : 'Von wem'}</span><input id="f-payee" placeholder="${F.kind === 'out' ? 'An wen?' : 'Von wem?'}" value="${esc(F.payee)}" maxlength="60" autocomplete="off"></label><div class="sugg" id="f-psugg"></div></div>`;
   if (F.open === 'title') panel = `<div class="ipanel"><label class="field glass">${svg('tag')}<span class="sr">Bezeichnung</span><input id="f-title" placeholder="Bezeichnung" value="${esc(F.title)}" maxlength="60" autocomplete="off"></label></div>`;
@@ -1078,7 +1086,10 @@ function bindMeta() {
     const id = b.dataset.mo; F.open = F.open === id ? null : id; vibrate(6);
     refreshMeta(F.open === 'who' ? 'f-payee' : F.open === 'title' ? 'f-title' : null);
   });
-  $('#f-acct').onclick = () => { F.acct = F.acct === 'bar' ? 'online' : 'bar'; F.acctSet = true; vibrate(8); refreshMeta(); };
+  $('#f-acct').onclick = () => {
+    if (F.kind === 'out' && !fIsPlan() && gvUsable().length) { vibrate(6); acctPickSheet(); return; }
+    F.acct = F.acct === 'bar' ? 'online' : 'bar'; F.acctSet = true; vibrate(8); refreshMeta();
+  };
   const close = () => { F.open = null; refreshMeta(); };
   const p = $('#f-payee');
   if (p) {
@@ -1156,6 +1167,12 @@ function saveEntry(btn) {
   const amount = fAmount();
   if (amount <= 0) return;
   const isPlan = fIsPlan();
+  if (isGs(F.acct) && (F.kind !== 'out' || isPlan)) F.acct = 'online';
+  if (isGs(F.acct)) {
+    const v = gsById(F.acct.slice(3));
+    if (!v) F.acct = 'online';
+    else if (amount > gsLeft(v, F.editId)) { toast(`Auf dem Gutschein sind nur noch ${eur(Math.max(0, gsLeft(v, F.editId)))} – den Rest extra eintragen`); return; }
+  }
   const payee = F.payee.trim(); let title = (F.title || '').trim();
   const isOut = F.kind === 'out';
   const named = isOut ? F.lines.map((l) => l.name.trim()).filter(Boolean) : [];

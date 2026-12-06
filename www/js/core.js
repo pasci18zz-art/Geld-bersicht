@@ -76,6 +76,8 @@ const centsToInput = (c) => (c ? (c / 100).toFixed(2).replace('.', ',').replace(
 /* ---------- Symbole (eigene Strichzeichnungen, 24er Raster) ---------- */
 const I = {
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/>',
+  pin: '<path d="M12 21s-6.5-5.8-6.5-11a6.5 6.5 0 0 1 13 0c0 5.2-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
+  hourglass: '<path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/>',
   bars: '<path d="M3 21h18"/><rect x="4.5" y="11" width="3.6" height="7" rx="1.2"/><rect x="10.2" y="4.5" width="3.6" height="13.5" rx="1.2"/><rect x="15.9" y="8" width="3.6" height="10" rx="1.2"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>',
   calendar: '<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2.5v3M16 2.5v3"/>',
@@ -242,7 +244,8 @@ function defaults() {
     plans: [],   // {id, kind:'out'|'in', amount, cat, title, payee, date, repeat:'none'|'monthly', auto:false}
     rules: {},   // Empfänger (klein) → Kategorie, wird beim Import gelernt
     goals: [],   // Sparziele {id, name, icon, color, target, saved}
-    people: [], debts: [], products: defaultProducts()
+    people: [], debts: [], products: defaultProducts(),
+    vouchers: [] // Gutscheine {id, shop, value, where, code, until, created, photo?}
   };
 }
 
@@ -304,7 +307,7 @@ function normalize(o) {
   const d = defaults();
   const s = Object.assign({}, d, o);
   s.settings = Object.assign({}, d.settings, o.settings || {});
-  ['cats', 'tx', 'plans', 'people', 'debts', 'products', 'goals'].forEach((k) => { if (!Array.isArray(s[k])) s[k] = d[k] || []; });
+  ['cats', 'tx', 'plans', 'people', 'debts', 'products', 'goals', 'vouchers'].forEach((k) => { if (!Array.isArray(s[k])) s[k] = d[k] || []; });
   if (!s.rules || typeof s.rules !== 'object') s.rules = {};
   if (!s.settings.hideWin || typeof s.settings.hideWin !== 'object') s.settings.hideWin = d.settings.hideWin;
   // Alter Schulden-Tab → „Offen“: wer noch etwas schuldet, wird zur offenen Rückzahlung
@@ -477,11 +480,21 @@ function balanceOf(acct) {
   });
   return b;
 }
-/** Gesamt = Online + Bar (null, wenn noch nichts eingerichtet ist) */
+/* ---------- Gutscheine: Restwert = Wert minus alles, was damit bezahlt wurde ---------- */
+const isGs = (a) => typeof a === 'string' && a.indexOf('gs:') === 0;
+const gsById = (id) => (S.vouchers || []).find((v) => v.id === id) || null;
+function gsUsed(v, skipTx) {
+  const k = 'gs:' + v.id;
+  return S.tx.reduce((s, t) => (t.acct !== k || t.id === skipTx ? s : t.kind === 'out' ? s + t.amount : t.kind === 'refund' || t.kind === 'in' ? s - t.amount : s), 0);
+}
+const gsLeft = (v, skipTx) => v.value - gsUsed(v, skipTx);
+const gsOn = () => S.settings.gsInBal !== false;
+const gsTotal = () => (S.vouchers || []).reduce((s, v) => s + Math.max(0, gsLeft(v)), 0);
+/** Gesamt = Online + Bar (+ Gutscheine) (null, wenn noch nichts eingerichtet ist) */
 function balance() {
   const o = balanceOf('online'); const c = balanceOf('bar');
   if (S.settings.startBalance == null && S.settings.cashStart == null && !S.tx.some((t) => acctOf(t) === 'bar' || t.kind === 'transfer')) return null;
-  return (o || 0) + (c || 0);
+  return (o || 0) + (c || 0) + (gsOn() ? gsTotal() : 0);
 }
 function setBalanceAnchor(cents, date) {
   S.settings.startBalance = cents;

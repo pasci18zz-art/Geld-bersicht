@@ -22,7 +22,7 @@ VIEWS.einstellungen = {
         <div class="label">Glas</div>
         ${segHTML([['none', 'Keine'], ['frost', 'Frosted'], ['liquid', 'Liquid Glass']], glassMode(), 'data-glass-pick', 'aria-label="Glas-Stil"')}
         <div class="label">Hintergrund</div>
-        ${segHTML([['soft', 'Sanft'], ['vivid', 'Bunt'], ['photo', 'Foto']], bgStyle(), 'data-bg-pick', 'aria-label="Hintergrund"')}
+        <button type="button" class="row" id="s-bg">${catIcon({ color: '#1F9E96', icon: 'image' }, 40)}<span class="grow"><span class="r-title">Hintergrundbild</span><span class="r-sub" id="s-bgname">${bgName(bgStyle())}</span></span>${svg('next')}</button>
         ${tog('s-motion', st.motion !== false, 'bolt', 'Animationen')}`)}
 
       ${sec('hide', 'eyeOff', '#2F6FD6', 'Verstecken', st.privacy ? (inHideWindow() ? 'Zeitfenster an · gerade versteckt' : 'Zeitfenster an') : 'Nur mit dem Auge oben', `
@@ -59,6 +59,7 @@ VIEWS.einstellungen = {
       ${sec('money', 'bank', '#1E7D4E', 'Kontostand & Import', bal === null ? 'Noch nicht eingerichtet' : (st.availOn ? 'Verfügbar wird gezeigt · ' : 'Aktuell ') + money(bal, { force: true }), `
         ${tog('s-avail', st.availOn, 'bank', 'Verfügbares Geld auf der Startseite', 'Unter dem Kontostand: minus Geplantes und Sparziele')}
         ${st.availOn ? `<button type="button" class="row" id="s-avail-cfg">${catIcon({ color: '#1E7D4E', icon: 'list' }, 40)}<span class="grow"><span class="r-title">Was wird eingerechnet?</span><span class="r-sub">Geht auch: lange auf den Kontostand drücken</span></span>${svg('next')}</button>` : ''}
+        <button type="button" class="row" id="s-gs">${catIcon({ color: '#E0A526', icon: 'gift' }, 40)}<span class="grow"><span class="r-title">Gutscheine</span><span class="r-sub">${S.vouchers.length ? money(gsTotal(), { force: true }) + (gsOn() ? ' · im Kontostand' : ' · nicht im Kontostand') : 'Mit Foto und wo sie liegen'}</span></span>${svg('next')}</button>
         <button type="button" class="row" id="s-bal">${catIcon({ color: 'var(--accent)', icon: 'bank' }, 40)}<span class="grow"><span class="r-title">${bal === null ? 'Kontostand einrichten' : 'Kontostand korrigieren'}</span></span>${svg('next')}</button>
         <button type="button" class="row" id="s-import">${catIcon({ color: '#2F6FD6', icon: 'upload' }, 40)}<span class="grow"><span class="r-title">Kontoauszug importieren</span><span class="r-sub">CSV aus dem Online-Banking</span></span>${svg('next')}</button>`)}
 
@@ -97,7 +98,8 @@ VIEWS.einstellungen = {
     $$('details.set-sec').forEach((d) => d.addEventListener('toggle', () => { if (d.open) setOpen.add(d.dataset.sec); else setOpen.delete(d.dataset.sec); }));
     $$('[data-theme-pick]').forEach((b) => b.onclick = () => { segMove(b); setTimeout(() => set('theme', b.dataset.themePick), 160); });
     $$('[data-glass-pick]').forEach((b) => b.onclick = () => { segMove(b); st.glassStyle = b.dataset.glassPick; st.glass = st.glassStyle !== 'none'; save(); setTimeout(() => render(false), 160); });
-    $$('[data-bg-pick]').forEach((b) => b.onclick = () => { const v = b.dataset.bgPick; if (v === 'photo') { pickBgPhoto(); return; } segMove(b); st.bgStyle = v; save(); bgSync(); });
+    $('#s-bg').onclick = () => bgPickSheet();
+    $('#s-gs').onclick = () => go('gutscheine');
     $('#s-tips').onclick = () => { st.tipsSeen = []; st.tipsOff = false; save(); toast('Die Tipps kommen wieder'); };
     $('#s-motion').onclick = () => set('motion', st.motion === false);
     $('#s-priv').onclick = () => set('privacy', !st.privacy);
@@ -359,7 +361,10 @@ function resizeImage(file, size) {
 const plugin = (n) => (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins[n]) || null;
 async function exportBackup() {
   S.settings.lastBackup = Date.now(); save();
-  const json = JSON.stringify(S, null, 1);
+  const out = Object.assign({}, S); const ph = {};
+  for (const v of S.vouchers) if (v.photo) { const d = await photoGet('gs:' + v.id); if (d) ph[v.id] = d; }
+  if (Object.keys(ph).length) out.gsPhotos = ph;
+  const json = JSON.stringify(out, null, 1);
   const name = `geld-backup-${todayStr()}.json`;
   if (isNative() && plugin('Filesystem') && plugin('Share')) {
     try {
@@ -387,7 +392,11 @@ function importBackup(file) {
     try { data = JSON.parse(r.result); } catch (e) { toast('Das ist keine Backup-Datei'); return; }
     if (!data || !(data.v === 2 || (data.v === 1 && Array.isArray(data.accounts)))) { toast('Das ist keine Backup-Datei'); return; }
     confirmSheet('Backup laden?', 'Alles, was gerade in der App ist, wird durch das Backup ersetzt.', 'Laden',
-      () => commit('Backup geladen', () => { S = data.v === 2 ? normalize(data) : migrateV1(data); }, { after: () => tabTo('start') }));
+      () => {
+        const ph = data.gsPhotos; delete data.gsPhotos;
+        if (ph) Object.keys(ph).forEach((id) => photoPut('gs:' + id, ph[id]));
+        commit('Backup geladen', () => { S = data.v === 2 ? normalize(data) : migrateV1(data); }, { after: () => tabTo('start') });
+      });
   };
   r.readAsText(file);
 }

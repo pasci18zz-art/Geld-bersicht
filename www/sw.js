@@ -1,7 +1,7 @@
 // Offline-Speicher: Die App-Dateien werden beim ersten Öffnen auf dem Handy abgelegt.
 // Danach startet die App immer aus dem Speicher; Updates werden im Hintergrund geholt
 // und beim nächsten Start benutzt. Deine Daten liegen NICHT hier, sondern im localStorage.
-const CACHE = 'geld-v19';
+const CACHE = 'geld-v20';
 const FILES = [
   './',
   './index.html',
@@ -15,6 +15,8 @@ const FILES = [
   './js/smart.js',
   './js/glass.js',
   './js/stats.js',
+  './js/gutschein.js',
+  './js/wall.js',
   './js/main.js',
   './build.js',
   './manifest.webmanifest',

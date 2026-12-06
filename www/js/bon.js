@@ -2,8 +2,15 @@
 'use strict';
 
 /* ================= Was ist neu ================= */
-const APP_VERSION = '3.15';
+const APP_VERSION = '3.16';
 const CHANGELOG = [
+  { v: '3.16', title: 'Gutscheine & Hintergründe', items: [
+    ['gift', 'Gutscheine', 'Mit Foto, Code und wo er liegt. Was drauf ist, zählt zum Kontostand – beim Eintragen „mit Gutschein“ bezahlen.'],
+    ['image', '8 Hintergründe', 'Neue Hintergrundbilder, eigenes Foto oder das Bild vom Startbildschirm.'],
+    ['piggy', 'Budget aus Einnahmen', 'Ein Teil deiner Einnahmen minus deine Budgets = frei für alles andere.'],
+    ['bars', 'Statistik aufgeräumt', 'Oben das Thema wählen. Der Kontostand ist jetzt eine Treppe: jede Stufe ein Tag mit Geld rein oder raus.'],
+    ['sparkle', 'Glas', 'Keine Leiste mehr oben, Meldungen im Glas-Design, Liquid Glass flüssiger.']
+  ] },
   { v: '3.15', title: 'Statistik', items: [
     ['bars', 'Statistik-Tab', 'Unten statt „Buchungen“: Plus/Minus, Kontostand-Verlauf, Einnahmen und Ausgaben als Balken – für jeden Zeitraum.'],
     ['tag', 'Kategorien gegenüberstellen', 'Kategorien antippen und vergleichen: wann, wie oft und wie viel.'],

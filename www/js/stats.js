@@ -2,7 +2,10 @@
 'use strict';
 
 const STP = { id: 'm0', from: null, to: null }; // gewählter Zeitraum
-let stSel = ['_in', '_out']; // was im Diagramm steht
+let stSel = ['_in', '_out']; // Rein & Raus: was im Diagramm steht
+let stCats = null; // Kategorien: welche gegenübergestellt werden (null = die zwei größten)
+let stTopic = 'ueber'; // worüber die Seite gerade redet
+const ST_TOPICS = [['ueber', 'Überblick'], ['stand', 'Kontostand'], ['rein', 'Rein & Raus'], ['kat', 'Kategorien']];
 let stChart = 'bars'; // 'bars' | 'line'
 let stPick = -1; // angetippter Balken
 const ST_PRESETS = [['m0', 'Dieser Monat'], ['m1', 'Letzter Monat'], ['l3', 'Letzte 3 Monate'], ['l6', 'Letzte 6 Monate'], ['l12', 'Letzte 12 Monate'], ['y0', 'Dieses Jahr'], ['y1', 'Letztes Jahr'], ['all', 'Alles']];
@@ -62,8 +65,8 @@ function stSeries(id) {
   const c = catById(id); const isIn = c.kind === 'in';
   return { id, name: c.name, color: c.color, cat: c, isIn, val: (t) => (t.cat !== id ? 0 : t.kind === 'refund' ? -t.amount : t.kind === 'in' || t.kind === 'out' ? t.amount : 0) };
 }
-function stData() {
-  const r = stRange(); const bs = stBuckets(r.from, r.to); const ser = stSel.map(stSeries);
+function stData(sel = stTopic === 'kat' ? stCatSel() : stSel) {
+  const r = stRange(); const bs = stBuckets(r.from, r.to); const ser = sel.map(stSeries);
   const vals = ser.map(() => bs.map(() => 0)); const tot = ser.map(() => 0); const cnt = ser.map(() => 0);
   S.tx.forEach((t) => {
     const d = effDate(t); if (d < r.from || d > r.to) return;
@@ -86,39 +89,58 @@ function stBilanzHTML(r) {
     </div></section>`;
 }
 /** Kontostand Tag für Tag: rückwärts von heute gerechnet (alles nach dem Tag wieder abziehen) */
+function stEffects() {
+  const eff = {};
+  const add = (d, e) => { if (e) eff[d] = (eff[d] || 0) + e; };
+  S.tx.forEach((x) => add(x.date, x.kind === 'out' ? -x.amount : x.kind === 'in' || x.kind === 'refund' ? x.amount : 0));
+  if (gsOn()) S.vouchers.forEach((v) => add(v.date || todayStr(), v.value)); // Gutschein bekommen = Sprung nach oben
+  return eff;
+}
 function stBalPoints(r) {
   const now = balance(); const t = todayStr();
   if (now === null || r.from > t) return null;
   const end = r.to < t ? r.to : t;
-  const eff = {}; S.tx.forEach((x) => { const e = x.kind === 'out' ? -x.amount : x.kind === 'in' || x.kind === 'refund' ? x.amount : 0; if (e) eff[x.date] = (eff[x.date] || 0) + e; });
+  const eff = stEffects();
   let b = now; Object.keys(eff).forEach((d) => { if (d > end) b -= eff[d]; });
   const pts = [];
-  for (let d = end; d >= r.from; d = addDays(d, -1)) { pts.push({ d, v: b }); b -= eff[d] || 0; }
+  for (let d = end; d >= r.from; d = addDays(d, -1)) { pts.push({ d, v: b, e: eff[d] || 0 }); b -= eff[d] || 0; }
   pts.reverse();
-  return { start: b, pts }; // b = Stand am Anfang (vor dem ersten Tag)
+  return { start: b, pts, days: daysBetween(r.from, r.to) + 1 }; // b = Stand am Anfang (vor dem ersten Tag)
+}
+/** Treppe: waagerecht, bis Geld dazukommt oder weggeht – dann ein Sprung. Ganz links ein Stück Anfangsstand. */
+const ST_BW = 320; const ST_BH = 140; const ST_PAD = 14;
+function stBalGeo(p) {
+  const vs = p.pts.map((x) => x.v).concat([p.start]); const lo = Math.min(...vs); const hi = Math.max(...vs); const span = Math.max(1, hi - lo);
+  const X = (i) => ST_PAD + i / p.days * (ST_BW - ST_PAD);
+  const Y = (v) => 10 + (hi - v) / span * (ST_BH - 20);
+  return { X, Y };
 }
 function stBalHTML(r) {
   const p = stBalPoints(r);
-  if (!p || p.pts.length < 1) return '';
-  const vs = p.pts.map((x) => x.v).concat([p.start]); const lo = Math.min(...vs); const hi = Math.max(...vs); const span = Math.max(1, hi - lo);
-  const W = 320; const H = 130; const n = p.pts.length;
-  const X = (i) => (n > 1 ? i / (n - 1) * W : W / 2).toFixed(1); const Y = (v) => (10 + (hi - v) / span * (H - 20)).toFixed(1);
-  const line = p.pts.map((x, i) => (i ? 'L' : 'M') + X(i) + ' ' + Y(x.v)).join(' ');
-  const last = p.pts[n - 1].v; const up = last >= p.start;
+  if (!p || p.pts.length < 1) return `<section class="card glass">${emptyHTML('bank', 'Für diesen Zeitraum gibt es noch keinen Kontostand.')}</section>`;
+  const { X, Y } = stBalGeo(p); const n = p.pts.length; const f = (v) => v.toFixed(1);
+  let d = `M0 ${f(Y(p.start))} H${f(X(0))}`; let prev = p.start;
+  p.pts.forEach((x, i) => { if (x.v !== prev) d += ` V${f(Y(x.v))}`; d += ` H${f(X(i + 1))}`; prev = x.v; });
+  const last = p.pts[n - 1].v; const up = last >= p.start; const W = ST_BW; const H = ST_BH;
+  const moves = p.pts.filter((x) => x.e).reverse();
   return `<section class="card glass pad st-bal">
     <h2 class="h2">Kontostand <span class="small b ${up ? 'pos' : 'neg'}">${money(last - p.start, { sign: up ? '+' : '-' })}</span></h2>
-    <div class="st-bal-top"><div><span class="small">Am Anfang</span><b>${money(p.start, { force: false })}</b></div><div class="st-scrub-out" id="st-scrub" aria-live="polite"></div><div class="r"><span class="small">${p.pts[n - 1].d === todayStr() ? 'Jetzt' : 'Am Ende'}</span><b>${money(last)}</b></div></div>
-    <div class="st-bal-chart no-swipe" id="st-bal-chart" data-n="${n}">
+    <div class="st-bal-top"><div><span class="small">Am Anfang</span><b>${money(p.start)}</b></div><div class="st-scrub-out" id="st-scrub" aria-live="polite"></div><div class="r"><span class="small">${p.pts[n - 1].d === todayStr() ? 'Jetzt' : 'Am Ende'}</span><b>${money(last)}</b></div></div>
+    <div class="st-bal-chart no-swipe" id="st-bal-chart">
       <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-        <defs><linearGradient id="stg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${up ? 'var(--pos)' : 'var(--neg)'};stop-opacity:.28"/><stop offset="1" style="stop-color:${up ? 'var(--pos)' : 'var(--neg)'};stop-opacity:0"/></linearGradient></defs>
-        <line x1="0" x2="${W}" y1="${Y(p.start)}" y2="${Y(p.start)}" class="st-start"/>
-        <path d="${line} L${X(n - 1)} ${H} L0 ${H} Z" fill="url(#stg)" stroke="none"/>
-        <path d="${line}" class="st-bl ${up ? 'pos' : 'neg'}"/>
+        <defs><linearGradient id="stg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${up ? 'var(--pos)' : 'var(--neg)'};stop-opacity:.26"/><stop offset="1" style="stop-color:${up ? 'var(--pos)' : 'var(--neg)'};stop-opacity:0"/></linearGradient></defs>
+        <line x1="0" x2="${W}" y1="${f(Y(p.start))}" y2="${f(Y(p.start))}" class="st-start"/>
+        <path d="${d} V${H} H0 Z" fill="url(#stg)" stroke="none"/>
+        <path d="${d}" class="st-bl st-step ${up ? 'pos' : 'neg'}"/>
       </svg>
       <span class="st-start-lbl" style="top:${(Y(p.start) / H * 100).toFixed(1)}%">Start</span>
       <i class="st-cursor" hidden></i><i class="st-dot" hidden></i>
     </div>
-    <div class="between small"><span>${dateLabel(p.pts[0].d)}</span><span>${dateLabel(p.pts[n - 1].d)}</span></div>
+    <div class="between small"><span>${dateLabel(r.from)}</span><span>${dateLabel(r.to)}</span></div>
+  </section>
+  <section class="card glass pad-s"><h2 class="h2">Wann sich was bewegt hat <span class="small">${moves.length}</span></h2>
+    ${moves.length ? moves.slice(0, 60).map((x, i) => `<div class="row st-move" style="--i:${i}"><span class="st-mv-ic ${x.e > 0 ? 'pos' : 'neg'}">${svg(x.e > 0 ? 'arrowIn' : 'arrowOut')}</span>
+      <span class="grow"><span class="r-title">${dateLabel(x.d)}</span><span class="r-sub">danach ${money(x.v)}</span></span><b class="${x.e > 0 ? 'pos' : 'neg'}">${money(x.e, { sign: x.e > 0 ? '+' : '-' })}</b></div>`).join('') : emptyHTML('clock', 'In diesem Zeitraum hat sich nichts bewegt.')}
   </section>`;
 }
 function stChartHTML(D) {
@@ -146,11 +168,19 @@ function stChartHTML(D) {
     return `<div class="st-li"><i style="background:${s.color}"></i><span class="grow ell">${esc(s.name)}</span><span class="small">${pick >= 0 ? '' : D.cnt[j] + '×'}</span><b class="${s.isIn ? 'pos' : 'neg'}">${money(v, { sign: s.isIn ? '+' : '-' })}</b></div>`;
   }).join('')}</div>`;
 }
-function stChipsHTML() {
-  const on = (id) => stSel.includes(id);
+/** Kategorien: ohne Auswahl die zwei größten Ausgaben im Zeitraum */
+function stCatSel() {
+  if (stCats && stCats.length) return stCats.filter((id) => id === '_ref' || catById(id).id === id);
+  const r = stRange(); const st = stats(r.from, r.to);
+  const top = st.outList.filter((x) => x.net > 0).sort((a, b) => b.net - a.net).slice(0, 2).map((x) => x.cat.id);
+  return top.length ? top : [catsOf('out')[0].id];
+}
+function stChipsHTML(kat) {
+  const sel = kat ? stCatSel() : stSel; const on = (id) => sel.includes(id);
   const chip = (id, label, color, icon) => `<button type="button" class="chip st-chip${on(id) ? ' on' : ''}" data-sts="${id}" style="--c:${color}" aria-pressed="${on(id)}">${icon || '<i class="st-cdot"></i>'}${esc(label)}</button>`;
-  return `<div class="hscroll no-swipe st-chips">${chip('_in', 'Einnahmen', 'var(--pos)')}${chip('_out', 'Ausgaben', 'var(--neg)')}${chip('_ref', 'Zurück', '#E0A526')}
-    ${catsOf('in').concat(catsOf('out')).map((c) => chip(c.id, c.name, c.color, catIcon(c, 22))).join('')}</div>`;
+  if (!kat) return `<div class="chips st-chips st-io">${chip('_in', 'Einnahmen', 'var(--pos)')}${chip('_out', 'Ausgaben', 'var(--neg)')}${chip('_ref', 'Zurückbekommen', '#E0A526')}</div>`;
+  return `<div class="hscroll no-swipe st-chips">${chip('_ref', 'Zurück', '#E0A526')}
+    ${catsOf('out').concat(catsOf('in')).map((c) => chip(c.id, c.name, c.color, catIcon(c, 22))).join('')}</div>`;
 }
 /** Vergleich der gewählten Kategorien + wann was war */
 function stCompareHTML(D) {
@@ -174,31 +204,40 @@ function stCompareHTML(D) {
 VIEWS.statistik = {
   nav: 'statistik',
   html() {
-    const D = stData(); const r = D.r;
-    const st = stats(r.from, r.to);
-    const rows = st.inList.map((x) => ({ cat: x.cat, v: x.net, isIn: true })).concat(st.outList.filter((x) => x.net > 0).map((x) => ({ cat: x.cat, v: x.net, refund: x.refund }))).sort((a, b) => b.v - a.v);
-    const mr = Math.max(1, ...rows.map((x) => x.v));
-    return `<div class="page">
-      <header class="hero"><div class="grow"><div class="sub">Rein, raus und wie es dazu kam</div><h1>Statistik</h1></div><div class="hero-actions">${eyeBtnHTML()}</div></header>
-      <div class="st-period">
-        <button type="button" class="icon-btn sm" id="st-prev" aria-label="Früher">${svg('back')}</button>
-        <button type="button" class="st-pbtn glass" id="st-period">${svg('calendar')}<span class="ell">${esc(r.label)}</span>${svg('down')}</button>
-        <button type="button" class="icon-btn sm" id="st-next" aria-label="Später" ${r.to >= todayStr() ? 'disabled' : ''}>${svg('next')}</button>
-      </div>
-      ${stBilanzHTML(r)}
-      ${stBalHTML(r)}
-      <section class="card glass pad st-main">
-        <div class="between"><h2 class="h2">Einnahmen & Ausgaben</h2>${segHTML([['bars', 'Balken'], ['line', 'Summe']], stChart, 'data-stc', 'aria-label="Diagramm-Art"')}</div>
-        ${stChipsHTML()}
-        <div id="st-chart">${stChartHTML(D)}</div>
-      </section>
-      ${stCompareHTML(D)}
+    const r = stRange(); const T = stTopic;
+    let body = '';
+    if (T === 'ueber') {
+      const st = stats(r.from, r.to);
+      const rows = st.inList.map((x) => ({ cat: x.cat, v: x.net, isIn: true })).concat(st.outList.filter((x) => x.net > 0).map((x) => ({ cat: x.cat, v: x.net, refund: x.refund }))).sort((a, b) => b.v - a.v);
+      const mr = Math.max(1, ...rows.map((x) => x.v));
+      body = `${stBilanzHTML(r)}
       <section class="card glass pad-s"><h2 class="h2">So kam es zustande</h2>
         ${rows.length ? rows.map((x, i) => `<button type="button" class="row cat-row" data-cat="${x.cat.id}" style="--i:${i}">${catIcon(x.cat, 40)}
           <span class="grow"><span class="between"><span class="r-title ell">${esc(x.cat.name)}</span><b class="${x.isIn ? 'pos' : 'neg'}">${money(x.v, { sign: x.isIn ? '+' : '-' })}</b></span>
           <span class="bar"><i style="width:${Math.round(x.v / mr * 100)}%;background:${x.isIn ? 'var(--pos)' : 'var(--neg)'}"></i></span>
           <span class="r-sub">${x.isIn ? 'Einnahme' : 'Ausgabe'}${x.refund ? ' · ' + money(x.refund) + ' zurück' : ''}</span></span></button>`).join('') : emptyHTML('chart', 'In diesem Zeitraum gibt es nichts.')}
+      </section>`;
+    } else if (T === 'stand') {
+      body = stBalHTML(r);
+    } else {
+      const kat = T === 'kat'; const D = stData();
+      body = `<section class="card glass pad st-main">
+        <div class="between"><h2 class="h2">${kat ? 'Gegenüberstellen' : 'Einnahmen & Ausgaben'}</h2>${segHTML([['bars', 'Balken'], ['line', 'Summe']], stChart, 'data-stc', 'aria-label="Diagramm-Art"')}</div>
+        ${kat ? '<p class="small st-hint">Tippe an, was nebeneinander stehen soll:</p>' : ''}
+        ${stChipsHTML(kat)}
+        <div id="st-chart">${stChartHTML(D)}</div>
       </section>
+      ${kat ? stCompareHTML(D) : ''}`;
+    }
+    return `<div class="page">
+      <header class="hero st-hero"><div class="grow"><h1>Statistik</h1></div><div class="hero-actions">${eyeBtnHTML()}</div></header>
+      <div class="st-topics">${segHTML(ST_TOPICS, T, 'data-stt', 'aria-label="Worum geht es?"')}</div>
+      <div class="st-period">
+        <button type="button" class="icon-btn sm" id="st-prev" aria-label="Früher">${svg('back')}</button>
+        <button type="button" class="st-pbtn glass" id="st-period">${svg('calendar')}<span class="ell">${esc(r.label)}</span>${svg('down')}</button>
+        <button type="button" class="icon-btn sm" id="st-next" aria-label="Später" ${r.to >= todayStr() ? 'disabled' : ''}>${svg('next')}</button>
+      </div>
+      <div class="st-body" id="st-body">${body}</div>
     </div>`;
   },
   mount() {
@@ -206,12 +245,19 @@ VIEWS.statistik = {
     $('#st-prev').onclick = () => { if (stShift(-1)) { vibrate(6); rr(); } };
     $('#st-next').onclick = () => { if (stShift(1)) { vibrate(6); rr(); } };
     $('#st-period').onclick = () => stPeriodSheet();
+    $$('[data-stt]').forEach((b) => b.onclick = () => {
+      if (b.dataset.stt === stTopic) return;
+      segMove(b); vibrate(6); stTopic = b.dataset.stt; stPick = -1;
+      setTimeout(() => { render(false); const bd = $('#st-body'); if (bd) { bd.classList.remove('swap'); void bd.offsetWidth; bd.classList.add('swap'); } }, 150);
+    });
     $$('[data-stc]').forEach((b) => b.onclick = () => { segMove(b); stChart = b.dataset.stc; stPick = -1; setTimeout(() => { $('#st-chart').innerHTML = stChartHTML(stData()); bindStChart(); }, 140); });
     $$('[data-sts]').forEach((b) => b.onclick = () => {
-      const id = b.dataset.sts;
-      if (stSel.includes(id)) { if (stSel.length > 1) stSel = stSel.filter((x) => x !== id); } else stSel = stSel.concat([id]);
+      const id = b.dataset.sts; const kat = stTopic === 'kat';
+      let sel = kat ? stCatSel() : stSel;
+      if (sel.includes(id)) { if (sel.length > 1) sel = sel.filter((x) => x !== id); } else sel = sel.concat([id]);
+      if (kat) stCats = sel; else stSel = sel;
       vibrate(6); stPick = -1;
-      const sc = $('.st-chips').scrollLeft; render(false); const c = $('.st-chips'); if (c) c.scrollLeft = sc;
+      const c0 = $('.st-chips'); const sc = c0 ? c0.scrollLeft : 0; render(false); const c = $('.st-chips'); if (c) c.scrollLeft = sc;
     });
     const r = stRange(); const kk = r.from.slice(0, 7) === r.to.slice(0, 7) ? 'm' + r.from.slice(0, 7) : 'y' + r.to.slice(0, 4);
     $$('.cat-row[data-cat]').forEach((b) => b.onclick = () => go('kat/' + b.dataset.cat + '/' + kk));
@@ -226,14 +272,17 @@ function bindStBal() {
   const c = $('#st-bal-chart'); if (!c) return;
   const p = stBalPoints(stRange()); if (!p) return;
   const out = $('#st-scrub'); const cur = $('.st-cursor', c); const dot = $('.st-dot', c);
-  const vs = p.pts.map((x) => x.v).concat([p.start]); const lo = Math.min(...vs); const hi = Math.max(...vs); const span = Math.max(1, hi - lo);
+  const { X, Y } = stBalGeo(p);
   const show = (e) => {
-    const rc = c.getBoundingClientRect(); const f = clamp((e.clientX - rc.left) / rc.width, 0, 1);
-    const i = Math.round(f * (p.pts.length - 1)); const x = p.pts.length > 1 ? i / (p.pts.length - 1) : 0.5; const pt = p.pts[i];
-    cur.hidden = false; dot.hidden = false; cur.style.left = (x * 100) + '%'; dot.style.left = (x * 100) + '%';
-    dot.style.top = ((10 + (hi - pt.v) / span * 110) / 130 * 100) + '%';
+    const rc = c.getBoundingClientRect(); const fx = clamp((e.clientX - rc.left) / rc.width, 0, 1) * ST_BW;
+    let i = Math.floor((fx - ST_PAD) / (ST_BW - ST_PAD) * p.days);
+    const before = i < 0; i = clamp(i, 0, p.pts.length - 1);
+    const pt = before ? { d: p.pts[0].d, v: p.start } : p.pts[i];
+    const x = before ? ST_PAD / 2 : (X(i) + X(i + 1)) / 2;
+    cur.hidden = false; dot.hidden = false; cur.style.left = (x / ST_BW * 100) + '%'; dot.style.left = (x / ST_BW * 100) + '%';
+    dot.style.top = (Y(pt.v) / ST_BH * 100) + '%';
     const diff = pt.v - p.start;
-    out.innerHTML = `<span class="small">${dateLabel(pt.d)}</span><b>${money(pt.v)}</b><span class="small ${diff >= 0 ? 'pos' : 'neg'}">${money(diff, { sign: diff >= 0 ? '+' : '-' })}</span>`;
+    out.innerHTML = before ? `<span class="small">Vor dem ${dateLabel(pt.d)}</span><b>${money(pt.v)}</b>` : `<span class="small">${dateLabel(pt.d)}${pt.e ? ` · <span class="${pt.e > 0 ? 'pos' : 'neg'}">${money(pt.e, { sign: pt.e > 0 ? '+' : '-' })}</span>` : ''}</span><b>${money(pt.v)}</b><span class="small ${diff >= 0 ? 'pos' : 'neg'}">${money(diff, { sign: diff >= 0 ? '+' : '-' })} seit Anfang</span>`;
   };
   let on = false;
   c.addEventListener('pointerdown', (e) => { on = true; show(e); });

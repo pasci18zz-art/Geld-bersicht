@@ -238,6 +238,10 @@ VIEWS.datenschutz = {
         <p>Die App bekommt deinen Fingerabdruck nie zu sehen. Android meldet nur „passt“ oder „passt nicht“.</p>
         <h3>Mitteilungen und Widget</h3>
         <p>Erinnerungen werden auf dem Handy geplant. Das Widget zeigt deinen Kontostand auf dem Startbildschirm und versteckt ihn zu deinen eingestellten Zeiten. Ein gewähltes Hintergrundbild bleibt nur in der App.</p>
+        <h3>Hintergrundbild vom Startbildschirm</h3>
+        <p>Android gibt dein Hintergrundbild nur an Apps mit „Zugriff auf alle Dateien“ heraus. Geld fragt danach nur, wenn du „Vom Startbildschirm“ antippst, liest damit ausschließlich das Hintergrundbild und kopiert es in die App. Du kannst die Erlaubnis danach wieder ausschalten.</p>
+        <h3>Gutscheine</h3>
+        <p>Fotos von Gutscheinen bleiben im Speicher der App auf diesem Gerät. Im Backup sind sie mit drin.</p>
         <h3>Backup</h3>
         <p>Backups und Tabellen erstellst nur du selbst. Wohin sie gehen, entscheidest du beim Speichern.</p>
         <h3>Löschen</h3>

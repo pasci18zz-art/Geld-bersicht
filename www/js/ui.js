@@ -304,7 +304,7 @@ function onScroll() {
   scrollRaf = requestAnimationFrame(() => {
     scrollRaf = 0;
     const y = window.scrollY;
-    $('#topbar').classList.toggle('show', y > 70 && !!topbarTitle);
+    document.documentElement.classList.toggle('scrolled', y > 6);
     const hero = $('#view .hero h1');
     if (hero) {
       const p = clamp(y / 90, 0, 1);
@@ -502,7 +502,7 @@ function txRow(t, i = 0) {
   const backSum = (t.backs || []).reduce((s, b) => s + b.c, 0);
   const openBack = (t.backs || []).some((b) => S.plans.some((p) => p.id === b.planId));
   const slip = [t.lines && t.lines.length > 1 ? t.lines.length + ' Posten' : '', backSum ? `${eur(backSum)} zurück${openBack ? ' (offen)' : ''}` : ''].filter(Boolean).join(', ');
-  const sub = [t.kind === 'refund' ? (t.payee ? 'von ' + t.payee : 'zurückbekommen') : (t.payee && t.payee !== title ? t.payee : ''), slip || c.name, acctOf(t) === 'bar' ? 'Bar' : '', dateLabel(t.date)].filter(Boolean).join(' · ');
+  const sub = [t.kind === 'refund' ? (t.payee ? 'von ' + t.payee : 'zurückbekommen') : (t.payee && t.payee !== title ? t.payee : ''), slip || c.name, acctOf(t) === 'bar' ? 'Bar' : isGs(t.acct) ? 'mit Gutschein' : '', dateLabel(t.date)].filter(Boolean).join(' · ');
   return `<button type="button" class="row tx-row" data-tx="${t.id}" style="--i:${i}">
     <span class="ic-wrap">${catIcon(c, 42)}${t.kind === 'refund' ? `<span class="ic-badge">${svg('refund')}</span>` : ''}</span>
     <span class="grow"><span class="r-title ell">${esc(title)}</span><span class="r-sub ell">${esc(sub)}</span></span>
