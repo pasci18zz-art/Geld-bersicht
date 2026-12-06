@@ -193,6 +193,7 @@ function tabTo(name, dir) {
 }
 /** Zurück: Fenster schließen → eine Seite zurück → Startseite. false = schon ganz vorne */
 function goBack() {
+  if (typeof wpvClose === 'function' && wpvClose(false)) return true;
   if (sheetOpen()) { closeSheet(); return true; }
   if (stack.length > 1) {
     stack.pop(); navDir = 'back'; render(true);
@@ -482,6 +483,7 @@ function applyTheme() {
   if (st.theme === 'light' || st.theme === 'dark') root.dataset.mine = '1'; else delete root.dataset.mine;
   const gm = typeof glassMode === 'function' ? glassMode() : (st.glass === false ? 'none' : 'frost');
   root.classList.toggle('noglass', gm === 'none'); root.classList.toggle('liquid', gm === 'liquid');
+  root.classList.toggle('lgt-mid', st.lgTint === 'mid'); root.classList.toggle('lgt-milk', st.lgTint === 'milk');
   if (typeof lgSync === 'function') lgSync();
   root.classList.toggle('nomotion', !motionOn());
 }

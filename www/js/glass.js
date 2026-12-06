@@ -18,77 +18,67 @@ function lgDefs() {
   LG.defs = document.createElementNS(ns, 'defs'); host.appendChild(LG.defs); document.body.appendChild(host);
   return LG.defs;
 }
-/** Verschiebung über die Randbreite: 0 = Außenkante, 1 = innen flach */
-const LG_PROFILE = (() => {
-  const n = 1.5; const h = (u) => Math.pow(1 - Math.pow(1 - Math.min(1, Math.max(0, u)), 4), 0.25); // konvexes Squircle
-  const out = []; let max = 0;
-  for (let i = 0; i <= 64; i++) {
-    const t = Math.min(0.995, Math.max(0.004, i / 64)); const e = 0.002;
-    const slope = (h(t + e) - h(t - e)) / (2 * e) * 0.9; // Dicke ≈ 0,9 × Randbreite
-    const th = Math.atan(slope); const tr = Math.asin(Math.sin(th) / n); // Einfalls- und Brechungswinkel
-    const d = Math.tan(th - tr) * (h(t) * 0.9 + 0.25);
-    out.push(d); max = Math.max(max, d);
-  }
-  return out.map((d) => d / max);
-})();
+/* Verschiebungskarte: Abstand zum Rand über eine abgerundete-Rechteck-Distanzfunktion (sauber auch in den Ecken).
+ * Im Randstreifen wird von weiter innen gelesen – stark an der Kante, weich auslaufend. Ganz außen kippt das Bild
+ * sogar leicht (gespiegelt), wie an der Kante einer dicken Glasscheibe. Innen bleibt alles klar. */
+const LG_K = { push: 1.05, pow: 2.4 }; // Stärke (× Randbreite) und wie schnell es nach innen ausläuft
+function lgSdf(px, py, hw, hh, rr) {
+  const qx = Math.abs(px) - (hw - rr); const qy = Math.abs(py) - (hh - rr);
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rr;
+}
 function lgMaps(w, h, r, bez) {
-  const s = Math.min(1, 200 / Math.max(w, h)); // die Karte ist weich – klein reicht
+  const s = Math.min(1, 240 / Math.max(w, h));
   const W = Math.max(2, Math.round(w * s)); const H = Math.max(2, Math.round(h * s));
-  const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); return { c, x, d: x.createImageData(W, H) }; };
-  const A = mk(); const G = mk(); const D = A.d.data; const P = G.d.data;
-  const hw = w / 2; const hh = h / 2; const rr = Math.min(r, hw, hh);
-  const L = [-0.6, -0.8]; // Licht von oben links
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); const img = x.createImageData(W, H); const D = img.data;
+  const hw = w / 2; const hh = h / 2; const rr = Math.min(r, hw, hh); const e = 0.75;
   for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const px = (x + 0.5) / s - hw; const py = (y + 0.5) / s - hh;
-      const qx = Math.abs(px) - (hw - rr); const qy = Math.abs(py) - (hh - rr);
-      let dist; let nx; let ny;
-      if (qx > 0 && qy > 0) { const l = Math.hypot(qx, qy) || 1; dist = rr - l; nx = qx / l; ny = qy / l; } else if (qx > qy) { dist = rr - qx; nx = 1; ny = 0; } else { dist = rr - qy; nx = 0; ny = 1; }
-      nx *= px < 0 ? -1 : 1; ny *= py < 0 ? -1 : 1;
-      const o = (y * W + x) * 4; let m = 0; let a = 0;
-      if (dist < bez) {
-        const t = Math.max(0, dist) / bez; m = LG_PROFILE[Math.round(t * 64)];
-        const dot = Math.abs(nx * L[0] + ny * L[1]);
-        a = Math.min(1, Math.pow(1 - t, 7) * (0.25 + 0.75 * dot * dot) + Math.pow(1 - t, 2) * 0.1 * dot);
+    for (let xx = 0; xx < W; xx++) {
+      const px = (xx + 0.5) * w / W - hw; const py = (y + 0.5) * h / H - hh;
+      const d = lgSdf(px, py, hw, hh, rr); // < 0 innen
+      const o = (y * W + xx) * 4; let dx = 0; let dy = 0;
+      if (-d < bez) {
+        let nx = lgSdf(px + e, py, hw, hh, rr) - lgSdf(px - e, py, hw, hh, rr); let ny = lgSdf(px, py + e, hw, hh, rr) - lgSdf(px, py - e, hw, hh, rr);
+        const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l; // zeigt nach außen
+        const t = clamp(-d / bez, 0, 1); const m = Math.pow(1 - t, LG_K.pow);
+        dx = -nx * m; dy = -ny * m; // nach innen lesen
       }
-      // nach innen verschieben: der Rand zeigt, was weiter innen liegt (Linse)
-      D[o] = 128 - nx * m * 127; D[o + 1] = 128 - ny * m * 127; D[o + 2] = 128; D[o + 3] = 255;
-      P[o] = 255; P[o + 1] = 255; P[o + 2] = 255; P[o + 3] = Math.round(a * 255);
+      // Chromium liest in Gegenrichtung (empirisch geprüft): Minus heißt hier „von innen holen“
+      D[o] = 128 - dx * 127; D[o + 1] = 128 - dy * 127; D[o + 2] = 128; D[o + 3] = 255;
     }
   }
-  A.x.putImageData(A.d, 0, 0); G.x.putImageData(G.d, 0, 0);
-  return { disp: A.c.toDataURL(), spec: G.c.toDataURL() };
+  x.putImageData(img, 0, 0);
+  return { disp: c.toDataURL() };
 }
 /** Leisten, Sprechblasen und Fenster bekommen mehr Unschärfe – Text darauf muss lesbar bleiben (wie bei Apple „regular“) */
 const LG_STRONG = '#topbar, #nav, .dock, .sheet, .tip-bubble, #toast, .bottombar';
-/** Sättigung 1,7 und etwas heller – in einem Schritt (eine Farbmatrix statt zwei Filtern) */
+/** Sättigung 1,45 – in einem Schritt (eine Farbmatrix statt zwei Filtern); das Dimmen macht die Tönung */
 const LG_COLOR = (() => {
-  const s = 1.7; const k = 1.06; const o = 0.015; const lr = 0.2126; const lg = 0.7152; const lb = 0.0722;
+  const s = 1.45; const k = 1; const o = 0; const lr = 0.2126; const lg = 0.7152; const lb = 0.0722;
   const m = [[lr + (1 - lr) * s, lg - lg * s, lb - lb * s], [lr - lr * s, lg + (1 - lg) * s, lb - lb * s], [lr - lr * s, lg - lg * s, lb + (1 - lb) * s]];
   return m.map((row) => row.map((v) => (v * k).toFixed(4)).join(' ') + ' 0 ' + o).join(' ') + ' 0 0 0 1 0';
 })();
 function lgFilter(w, h, r, strong) {
   const key = w + 'x' + h + 'r' + r + (strong ? 's' : '');
   if (LG.made.has(key)) return key;
-  // breiter Rand, kräftige Brechung (Apple: die ganze Rundung ist Linse), Mitte klar
-  const bez = Math.max(8, Math.min(Math.max(r, 16) * 1.25, 40, Math.min(w, h) / 2 - 1));
-  const { disp, spec } = lgMaps(w, h, r, bez);
-  const S2 = Math.min(bez * 1.05, 34) * 2; const area = w * h;
-  // Sparsam rechnen: Farbsäume nur bei kleinen Knöpfen, Glanz-Bild nur bis Kartengröße, Unschärfe nur bei Leisten/Fenstern
-  const disperse = !strong && area < 14000; const shine = area < 70000;
-  const src = strong ? 'bl' : 'SourceGraphic';
-  const img = (href, res) => `<feImage href="${href}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="${res}"/>`;
+  // breiter Randstreifen (wie bei Apple: die ganze Rundung ist Linse), Mitte klar
+  const bez = Math.max(10, Math.min(Math.max(r, 14) * 1.15, Math.min(w, h) * 0.32, 46));
+  const { disp } = lgMaps(w, h, r, bez);
+  const S2 = bez * LG_K.push * 2; const area = w * h;
+  // Sparsam rechnen: Farbsäume nur bei kleinen Knöpfen; Unschärfe überall ganz leicht, bei Leisten/Fenstern mehr (Text muss lesbar bleiben)
+  const disperse = !strong && area < 14000;
+  const src = 'bl'; // immer ein kleines bisschen weich (wie bei Apple), Leisten/Fenster etwas mehr
+  const img = `<feImage href="${disp}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="dm"/>`;
   const dm = (sc, res) => `<feDisplacementMap in="${src}" in2="dm" scale="${sc.toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="${res}"/>`;
   const keep = (inn, c, res) => { // nur einen Farbkanal behalten (für die Farbsäume)
     const rows = [0, 1, 2].map((i) => [0, 1, 2, 3, 4].map((j) => (i === c && j === c ? 1 : 0)).join(' ')).concat(['0 0 0 1 0']);
     return `<feColorMatrix in="${inn}" type="matrix" values="${rows.join(' ')}" result="${res}"/>`;
   };
   lgDefs().insertAdjacentHTML('beforeend', `<filter id="lg-${key}" x="0" y="0" width="${w}" height="${h}" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
-${strong ? '<feGaussianBlur in="SourceGraphic" stdDeviation="4" result="bl"/>' : ''}${img(disp, 'dm')}
-${disperse ? `${dm(S2, 'd1')}${dm(S2 * 0.9, 'd2')}${dm(S2 * 0.8, 'd3')}
+<feGaussianBlur in="SourceGraphic" stdDeviation="${strong ? 3 : 1.4}" result="bl"/>${img}
+${disperse ? `${dm(S2, 'd1')}${dm(S2 * 0.92, 'd2')}${dm(S2 * 0.84, 'd3')}
 ${keep('d1', 0, 'cr')}${keep('d2', 1, 'cg')}${keep('d3', 2, 'cb')}
 <feComposite in="cr" in2="cg" operator="arithmetic" k2="1" k3="1" result="rg"/><feComposite in="rg" in2="cb" operator="arithmetic" k2="1" k3="1" result="rgb"/>` : dm(S2, 'rgb')}
-<feColorMatrix in="rgb" type="matrix" values="${LG_COLOR}" result="sat"/>${shine ? `${img(spec, 'sp')}<feComposite in="sp" in2="sat" operator="over"/>` : ''}</filter>`);
+<feColorMatrix in="rgb" type="matrix" values="${LG_COLOR}"/></filter>`);
   LG.made.add(key);
   return key;
 }

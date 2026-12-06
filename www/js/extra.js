@@ -21,6 +21,7 @@ VIEWS.einstellungen = {
         ${segHTML([['auto', 'Wie Handy'], ['light', 'Hell'], ['dark', 'Dunkel']], st.theme, 'data-theme-pick', 'aria-label="Hell oder dunkel"')}
         <div class="label">Glas</div>
         ${segHTML([['none', 'Keine'], ['frost', 'Frosted'], ['liquid', 'Liquid Glass']], glassMode(), 'data-glass-pick', 'aria-label="Glas-Stil"')}
+        ${glassMode() === 'liquid' ? `<div class="label">Tönung</div>${segHTML([['clear', 'Klar'], ['mid', 'Mittel'], ['milk', 'Milchig']], st.lgTint || 'clear', 'data-lgt-pick', 'aria-label="Tönung des Glases"')}` : ''}
         <div class="label">Hintergrund</div>
         <button type="button" class="row" id="s-bg">${catIcon({ color: '#1F9E96', icon: 'image' }, 40)}<span class="grow"><span class="r-title">Hintergrundbild</span><span class="r-sub" id="s-bgname">${bgName(bgStyle())}</span></span>${svg('next')}</button>
         ${tog('s-motion', st.motion !== false, 'bolt', 'Animationen')}`)}
@@ -99,6 +100,7 @@ VIEWS.einstellungen = {
     $$('[data-theme-pick]').forEach((b) => b.onclick = () => { segMove(b); setTimeout(() => set('theme', b.dataset.themePick), 160); });
     $$('[data-glass-pick]').forEach((b) => b.onclick = () => { segMove(b); st.glassStyle = b.dataset.glassPick; st.glass = st.glassStyle !== 'none'; save(); setTimeout(() => render(false), 160); });
     $('#s-bg').onclick = () => bgPickSheet();
+    $$('[data-lgt-pick]').forEach((b) => b.onclick = () => { segMove(b); st.lgTint = b.dataset.lgtPick; save(); applyTheme(); });
     $('#s-gs').onclick = () => go('gutscheine');
     $('#s-tips').onclick = () => { st.tipsSeen = []; st.tipsOff = false; save(); toast('Die Tipps kommen wieder'); };
     $('#s-motion').onclick = () => set('motion', st.motion === false);

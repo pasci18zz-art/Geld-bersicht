@@ -1271,3 +1271,56 @@ button.mini:active { transform: scale(.93); }
 .wp-tile.on .wp-img { box-shadow: 0 0 0 3px var(--accent), 0 8px 18px rgba(0,0,0,.18); transform: scale(1.04); }
 .wp-tile:active .wp-img { transform: scale(.94); }
 .wp-l { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ================= 3.17 Liquid Glass wie bei Apple ================= */
+/* Klar statt milchig – die Tönung ist wählbar (Klar · Mittel · Milchig) */
+:root.liquid { --card: rgba(255,255,255,0.2); --lg-glow: rgba(255,255,255,0.34); --lg-line: rgba(255,255,255,0.75); --lg-line2: rgba(255,255,255,0.4); --lg-ts: 0 0 14px rgba(255,255,255,0.75), 0 0 2px rgba(255,255,255,0.6); }
+:root.liquid.lgt-mid { --card: rgba(255,255,255,0.32); }
+:root.liquid.lgt-milk { --card: rgba(255,255,255,0.5); --lg-ts: none; }
+@media (prefers-color-scheme: dark) {
+  :root.liquid:not([data-theme="light"]) { --card: rgba(0,0,0,0.24); --lg-glow: rgba(255,255,255,0.16); --lg-line: rgba(255,255,255,0.55); --lg-line2: rgba(255,255,255,0.22); --lg-ts: 0 1px 8px rgba(0,0,0,0.55); }
+  :root.liquid.lgt-mid:not([data-theme="light"]) { --card: rgba(6,14,10,0.4); }
+  :root.liquid.lgt-milk:not([data-theme="light"]) { --card: rgba(6,14,10,0.6); --lg-ts: none; }
+}
+:root.liquid[data-theme="dark"] { --card: rgba(0,0,0,0.24); --lg-glow: rgba(255,255,255,0.16); --lg-line: rgba(255,255,255,0.55); --lg-line2: rgba(255,255,255,0.22); --lg-ts: 0 1px 8px rgba(0,0,0,0.55); }
+:root.liquid.lgt-mid[data-theme="dark"] { --card: rgba(6,14,10,0.4); }
+:root.liquid.lgt-milk[data-theme="dark"] { --card: rgba(6,14,10,0.6); --lg-ts: none; }
+/* Lichtkante: dünne helle Linie rundum, oben links und unten rechts kräftiger, dazu ein weiches Leuchten innen am Rand */
+.liquid .glass, .lg-always {
+  border: none;
+  box-shadow:
+    inset 1.6px 1.6px 0.5px -0.6px var(--lg-line),
+    inset -1.6px -1.6px 0.5px -0.6px var(--lg-line2),
+    inset 0 0 0 1px rgba(255,255,255,0.16),
+    inset 0 0 18px 1px var(--lg-glow),
+    0 10px 28px rgba(0,0,0,0.13);
+}
+.liquid .glass { text-shadow: var(--lg-ts); }
+.liquid .glass .btn, .liquid .glass .chip.on, .liquid .glass .seg button.on, .liquid .glass [class*="pill"], .liquid #nav .nav-tab.on { text-shadow: none; }
+/* Glas im Glas: eigene Lichtkante, ganz leichte Tönung */
+.liquid .lg-nested { background: rgba(255,255,255,0.13); box-shadow: inset 1px 1px 0.5px -0.3px var(--lg-line), inset -1px -1px 0.5px -0.3px var(--lg-line2), inset 0 0 10px var(--lg-glow); }
+@media (prefers-color-scheme: dark) { :root.liquid:not([data-theme="light"]) .lg-nested { background: rgba(255,255,255,0.06); } }
+:root.liquid[data-theme="dark"] .lg-nested { background: rgba(255,255,255,0.06); }
+/* Leisten, Fenster, Sprechblasen: etwas mehr Tönung, damit Text darauf sicher lesbar ist */
+.liquid #nav, .liquid .sheet, .liquid .dock { background: color-mix(in srgb, var(--card-solid) 46%, transparent); }
+
+/* ================= 3.17 Hintergrund-Vorschau (durchwischen) ================= */
+.wpv-l { background-color: var(--bg); will-change: transform; }
+.wpv-l.out { opacity: 0; transition: opacity .25s; }
+#wpv { position: fixed; inset: 0; z-index: 15; touch-action: none; user-select: none; -webkit-user-select: none; animation: fadeIn .2s both; }
+#wpv.out { opacity: 0; transition: opacity .25s; pointer-events: none; }
+.wpv-top { position: absolute; left: 12px; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 10px); display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 26px; background: var(--card); }
+.wpv-x { width: 40px; height: 40px; border-radius: 50%; border: none; display: grid; place-items: center; background: rgba(127,127,127,.18); color: var(--text); flex: none; }
+.wpv-x svg { width: 20px; height: 20px; }
+.wpv-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.wpv-mid b { font-size: 16px; }
+.wpv-dots { display: flex; gap: 5px; flex-wrap: wrap; justify-content: center; }
+.wpv-dots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .3; transition: opacity .2s, transform .2s; }
+.wpv-dots i.on { opacity: 1; transform: scale(1.35); }
+.wpv-ok { flex: none; width: auto; padding: 10px 14px; min-height: 0; }
+.wpv-hint { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 100px); padding: 9px 16px; border-radius: 99px; font-size: 13px; font-weight: 700; display: flex; gap: 10px; align-items: center; white-space: nowrap; background: var(--card); pointer-events: none; }
+.wpv-hint span { font-size: 18px; opacity: .7; }
+.wpv-on #topfade { opacity: 0; }
+.wpv-on .hero-home { visibility: hidden; }
+.wpv-hint { animation: wpvHint 4s ease both; }
+@keyframes wpvHint { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }

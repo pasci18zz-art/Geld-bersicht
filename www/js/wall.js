@@ -1,4 +1,4 @@
-/* Geld – Hintergrundbilder: 8 eigene (werden auf dem Handy gezeichnet), eigenes Foto oder das vom Startbildschirm */
+/* Geld – Hintergrundbilder: 14 eigene (werden auf dem Handy gezeichnet), eigenes Foto oder das vom Startbildschirm */
 'use strict';
 
 const BG_KEY = 'geldapp.bg';
@@ -21,7 +21,7 @@ function wRidge(x, W, H, y0, amp, seed, color, steps = 9) {
   x.lineTo(W, H); x.closePath(); x.fillStyle = color; x.fill();
 }
 
-/* ---------- Die 8 Tapeten ---------- */
+/* ---------- Die 14 Tapeten ---------- */
 const WALLS = [
   { id: 'wellen', name: 'Smaragd', draw(x, W, H, dark) {
     // Farbwellen mit klaren Kanten – daran sieht man die Lichtbrechung am besten
@@ -206,7 +206,141 @@ const WALLS = [
       x.fillStyle = c.bi ? 'rgba(70,80,90,.55)' : 'rgba(110,70,10,.55)'; x.font = `800 ${Math.round(c.r * 0.9)}px Georgia, serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('€', 0, c.r * 0.04);
       x.restore();
     });
+  } },
+  { id: 'skyline', name: 'Skyline', draw(x, W, H, dark) {
+    const u = W / 400; const R = wRand(31);
+    wFill(x, W, H, dark ? ['#03040f', '#0b1236', '#2a1a55', '#6a2a5c'] : ['#7cc4ff', '#bfe0ff', '#ffe0c4', '#ffbe98']);
+    if (dark) { for (let i = 0; i < 160; i++) { x.fillStyle = `rgba(255,255,255,${0.2 + R() * 0.6})`; const r = (R() < 0.1 ? 1.6 : 0.8) * u; x.fillRect(R() * W, R() * H * 0.5, r, r); } }
+    // Mond bzw. Sonne mit Schein
+    const mx = W * 0.74; const my = H * 0.2; const mr = 30 * u;
+    const halo = x.createRadialGradient(mx, my, mr * 0.8, mx, my, mr * 5);
+    halo.addColorStop(0, dark ? 'rgba(255,230,190,.35)' : 'rgba(255,255,230,.7)'); halo.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = halo; x.fillRect(0, 0, W, H);
+    x.fillStyle = dark ? '#ffe9c2' : '#fff6d8'; x.beginPath(); x.arc(mx, my, mr, 0, 7); x.fill();
+    // drei Reihen Hochhäuser, vorne dunkler und größer
+    const rows = dark ? [['#1b1d4a', 0.5, 0.75], ['#111233', 0.6, 0.85], ['#06071a', 0.72, 1]] : [['#a7b6e6', 0.5, 0.35], ['#7487c6', 0.6, 0.5], ['#3e4f8e', 0.72, 0.7]];
+    rows.forEach(([col, top, lit], L) => {
+      let px = -8 * u;
+      while (px < W) {
+        const bw = (22 + R() * 40) * u * (1 + L * 0.35); const bt = H * (top + R() * 0.16 - (R() < 0.18 ? 0.12 : 0));
+        x.fillStyle = col; x.fillRect(px, bt, bw, H - bt);
+        if (R() < 0.3) { x.fillRect(px + bw * 0.45, bt - 22 * u, 2 * u, 22 * u); }
+        if (R() < 0.25) { x.beginPath(); x.moveTo(px, bt); x.lineTo(px + bw / 2, bt - bw * 0.35); x.lineTo(px + bw, bt); x.fill(); }
+        // Fenster
+        const ww = 3.2 * u * (1 + L * 0.3); const gap = ww * 1.9;
+        for (let wy = bt + gap; wy < H - gap; wy += gap * 1.25) for (let wx = px + gap * 0.6; wx < px + bw - ww - 2 * u; wx += gap) {
+          if (R() < (dark ? 0.42 : 0.5) * lit) { x.fillStyle = dark ? (R() < 0.8 ? 'rgba(255,205,110,.9)' : 'rgba(140,220,255,.85)') : 'rgba(255,255,255,.55)'; x.fillRect(wx, wy, ww, ww * 1.3); }
+        }
+        x.fillStyle = col; px += bw + (R() < 0.3 ? 6 * u : 1 * u);
+      }
+    });
+    // Dunst über dem Boden
+    x.fillStyle = wGrad(x, 0, H * 0.82, 0, H, ['rgba(0,0,0,0)', dark ? 'rgba(255,90,160,.18)' : 'rgba(255,190,150,.35)']); x.fillRect(0, H * 0.82, W, H * 0.18);
+  } },
+  { id: 'marmor', name: 'Marmor', draw(x, W, H, dark) {
+    const u = W / 400; const R = wRand(58);
+    wFill(x, W, H, dark ? ['#08090b', '#16181c', '#0c0d10', '#121418'] : ['#fbfaf7', '#eeebe5', '#f7f4ef', '#e9e5de'], true);
+    for (let i = 0; i < 40; i++) {
+      const cx = R() * W; const cy = R() * H; const r = (60 + R() * 160) * u; const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+      g.addColorStop(0, dark ? 'rgba(120,130,150,.07)' : 'rgba(120,110,100,.06)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(cx - r, cy - r, r * 2, r * 2);
+    }
+    x.lineCap = 'round';
+    const vein = (sx, sy, ang, len, w0, col, glow, depth) => {
+      let px = sx; let py = sy; let a = ang; const n = Math.round(len / (5 * u));
+      for (let i = 0; i < n; i++) {
+        a += (R() - 0.5) * 0.45; const nx = px + Math.cos(a) * 5 * u; const ny = py + Math.sin(a) * 5 * u;
+        const t = i / n; x.lineWidth = Math.max(0.4 * u, w0 * (0.25 + Math.sin(t * Math.PI) * (0.6 + R() * 0.4)));
+        x.strokeStyle = col; x.shadowColor = col; x.shadowBlur = glow;
+        x.beginPath(); x.moveTo(px, py); x.lineTo(nx, ny); x.stroke(); px = nx; py = ny;
+        if (depth < 2 && R() < 0.025) vein(px, py, a + (R() < 0.5 ? -1 : 1) * (0.5 + R() * 0.6), len * 0.35, w0 * 0.5, col, glow, depth + 1);
+      }
+    };
+    const grey = dark ? 'rgba(200,205,215,.28)' : 'rgba(90,85,80,.32)';
+    for (let i = 0; i < 9; i++) vein(-20 * u, R() * H, -0.6 + R() * 0.9, W * (1 + R()), (1.5 + R() * 2.5) * u, grey, 0, 0);
+    const gold = dark ? '#e2b55a' : '#c49a3c';
+    for (let i = 0; i < 4; i++) vein(R() * W * 0.3, R() * H, -0.9 + R() * 1.6, W * 1.3, (3 + R() * 3) * u, gold, dark ? 8 * u : 2 * u, 0);
+    x.shadowBlur = 0;
+  } },
+  { id: 'ozean', name: 'Ozean', draw(x, W, H, dark) {
+    const u = W / 400;
+    wFill(x, W, H, dark ? ['#01040c', '#04122a', '#0a2244'] : ['#e8fbff', '#c3eef8', '#9fe2f0']);
+    if (dark) { const g = x.createRadialGradient(W * 0.3, H * 0.12, 0, W * 0.3, H * 0.12, W * 0.6); g.addColorStop(0, 'rgba(160,210,255,.35)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, W, H); x.fillStyle = '#e6f2ff'; x.beginPath(); x.arc(W * 0.3, H * 0.12, 22 * u, 0, 7); x.fill(); }
+    else { x.fillStyle = 'rgba(255,255,255,.9)'; x.beginPath(); x.arc(W * 0.78, H * 0.1, 34 * u, 0, 7); x.fill(); }
+    const pal = dark ? ['#0f5577', '#0d4868', '#0b3b5a', '#09304d', '#072641', '#061d35', '#04152a', '#030e1f'] : ['#86e3e8', '#55cfdc', '#2fb4d4', '#1f94c6', '#1a74b0', '#155894', '#103f76', '#0b2c58'];
+    pal.forEach((c, k) => {
+      const y0 = H * (0.24 + k * 0.1); const amp = (12 + k * 3) * u; const f = 1 + (k % 3) * 0.5; const ph = k * 1.7;
+      const yAt = (px) => y0 + Math.sin(px / W * Math.PI * 2 * f + ph) * amp + Math.sin(px / W * 11 + k * 3) * amp * 0.22;
+      x.beginPath(); x.moveTo(0, H);
+      for (let px = 0; px <= W; px += 4 * u) x.lineTo(px, yAt(px));
+      x.lineTo(W, H); x.closePath();
+      x.fillStyle = wGrad(x, 0, y0 - amp, 0, y0 + H * 0.25, [c, pal[Math.min(k + 2, pal.length - 1)]]); x.fill();
+      x.beginPath(); for (let px = 0; px <= W; px += 4 * u) (px ? x.lineTo(px, yAt(px)) : x.moveTo(px, yAt(px)));
+      x.strokeStyle = dark ? 'rgba(170,220,255,.22)' : 'rgba(255,255,255,.7)'; x.lineWidth = (2.5 - k * 0.15) * u; x.stroke();
+    });
+  } },
+  { id: 'duenen', name: 'Dünen', draw(x, W, H, dark) {
+    const u = W / 400; const R = wRand(14);
+    wFill(x, W, H, dark ? ['#07061a', '#1a1440', '#3d2457', '#6b3459'] : ['#ffe7b8', '#ffcf96', '#ffb38f', '#f59a86']);
+    const sx = W * 0.32; const sy = H * 0.3; const sr = 46 * u;
+    const g = x.createRadialGradient(sx, sy, sr * 0.5, sx, sy, sr * 4); g.addColorStop(0, dark ? 'rgba(255,200,230,.25)' : 'rgba(255,250,220,.8)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    x.fillStyle = dark ? '#ffd9ec' : '#fff8e0'; x.beginPath(); x.arc(sx, sy, sr, 0, 7); x.fill();
+    const lit = dark ? ['#5b3a7a', '#4c3070', '#3d2862', '#2e1f50', '#20163d', '#140d2b'] : ['#f6c18a', '#efab72', '#e5955f', '#d8804f', '#c76b42', '#b05836'];
+    const shade = dark ? ['#2a1a45', '#22153b', '#1b1131', '#140d27', '#0e091d', '#080512'] : ['#d98f63', '#c97a52', '#b86845', '#a5583a', '#8f4930', '#783c27'];
+    for (let k = 0; k < 6; k++) {
+      const base = H * (0.46 + k * 0.095); const peaks = [];
+      for (let i = -1; i <= 3; i++) peaks.push([W * (i * 0.42 + R() * 0.25), base - (20 + R() * 50) * u]);
+      // Kamm: hell links vom Grat, dunkel rechts
+      x.beginPath(); x.moveTo(-10, H);
+      peaks.forEach(([px, py], i) => { const prev = i ? peaks[i - 1] : [-W * 0.6, base]; x.bezierCurveTo(prev[0] + (px - prev[0]) * 0.5, base + 18 * u, px - 30 * u, py, px, py); });
+      x.lineTo(W + 10, base + 10 * u); x.lineTo(W + 10, H); x.closePath();
+      x.fillStyle = wGrad(x, 0, base - 70 * u, W, base + 60 * u, [lit[k], shade[k]]); x.fill();
+      x.save(); x.clip();
+      peaks.forEach(([px, py]) => { x.fillStyle = shade[k]; x.globalAlpha = 0.55; x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo(px + 40 * u, py + 40 * u, px + 20 * u, H); x.lineTo(px + 260 * u, H); x.lineTo(px + 260 * u, py); x.fill(); });
+      x.restore(); x.globalAlpha = 1;
+    }
+  } },
+  { id: 'neon', name: 'Neon', draw(x, W, H, dark) {
+    const u = W / 400; const R = wRand(66);
+    wFill(x, W, H, dark ? ['#06020e', '#0d0522', '#05091a'] : ['#fff4fb', '#eef3ff', '#fff7ec'], true);
+    const cols = dark ? ['#ff3dc8', '#2ef2ff', '#b4ff39', '#ffb020', '#8c6bff'] : ['#ff5fa8', '#22b3d8', '#6cc72a', '#ffa41a', '#7c5cff'];
+    x.lineCap = 'round'; x.lineJoin = 'round';
+    for (let i = 0; i < 22; i++) {
+      const cx = (0.06 + R() * 0.88) * W; const cy = (0.04 + R() * 0.92) * H; const s = (18 + R() * 40) * u; const c = cols[i % cols.length]; const rot = R() * Math.PI;
+      x.save(); x.translate(cx, cy); x.rotate(rot); x.strokeStyle = c; x.fillStyle = c; x.lineWidth = (5 + R() * 3) * u; x.shadowColor = c; x.shadowBlur = dark ? 16 * u : 0;
+      const t = i % 6; x.beginPath();
+      if (t === 0) x.arc(0, 0, s, 0, 7);
+      else if (t === 1) { x.moveTo(0, -s); x.lineTo(s * 0.9, s * 0.6); x.lineTo(-s * 0.9, s * 0.6); x.closePath(); }
+      else if (t === 2) { for (let k = 0; k <= 24; k++) { const px = -s * 1.4 + k / 24 * s * 2.8; const py = Math.sin(k / 24 * Math.PI * 3) * s * 0.3; k ? x.lineTo(px, py) : x.moveTo(px, py); } }
+      else if (t === 3) { x.moveTo(-s * 0.6, 0); x.lineTo(s * 0.6, 0); x.moveTo(0, -s * 0.6); x.lineTo(0, s * 0.6); }
+      else if (t === 4) { x.rect(-s * 0.7, -s * 0.7, s * 1.4, s * 1.4); }
+      else { x.arc(0, 0, s * 0.7, 0.3, Math.PI * 1.3); }
+      x.stroke();
+      if (!dark && R() < 0.35) { x.globalAlpha = 0.18; x.fill(); }
+      x.restore();
+    }
+    // Punktraster
+    x.fillStyle = dark ? 'rgba(255,255,255,.12)' : 'rgba(40,40,80,.12)';
+    for (let gy = 10 * u; gy < H; gy += 22 * u) for (let gx = 10 * u; gx < W; gx += 22 * u) x.fillRect(gx, gy, 1.6 * u, 1.6 * u);
+  } },
+  { id: 'perlen', name: 'Glasperlen', draw(x, W, H, dark) {
+    const u = W / 400; const R = wRand(91);
+    wFill(x, W, H, dark ? ['#050712', '#0b1026', '#130a22'] : ['#eef1ff', '#f6ecff', '#e9fbf4'], true);
+    const cols = dark ? [[46, 200, 150], [70, 120, 255], [255, 90, 170], [255, 190, 60], [150, 100, 255]] : [[40, 190, 140], [80, 140, 255], [255, 110, 170], [255, 190, 70], [160, 120, 255]];
+    const balls = [];
+    for (let i = 0; i < 20; i++) balls.push({ cx: R() * W, cy: R() * H, r: (14 + R() ** 1.6 * 70) * u, c: cols[i % cols.length] });
+    balls.sort((a, b) => a.r - b.r).forEach(({ cx, cy, r, c }) => {
+      const [cr, cg, cb] = c; const dk = (f) => `rgb(${Math.round(cr * f)},${Math.round(cg * f)},${Math.round(cb * f)})`;
+      x.shadowColor = dark ? `rgba(${cr},${cg},${cb},.45)` : 'rgba(40,40,90,.25)'; x.shadowBlur = r * 0.6; x.shadowOffsetY = r * 0.25;
+      const g = x.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.05, cx, cy, r);
+      g.addColorStop(0, `rgb(${Math.min(255, cr + 120)},${Math.min(255, cg + 120)},${Math.min(255, cb + 120)})`); g.addColorStop(0.45, `rgb(${cr},${cg},${cb})`); g.addColorStop(1, dk(0.35));
+      x.fillStyle = g; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); x.shadowColor = 'transparent';
+      // Glanzpunkt und Lichtkante unten
+      x.fillStyle = 'rgba(255,255,255,.75)'; x.beginPath(); x.ellipse(cx - r * 0.38, cy - r * 0.45, r * 0.22, r * 0.12, -0.6, 0, 7); x.fill();
+      x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = Math.max(1, r * 0.05); x.beginPath(); x.arc(cx, cy, r * 0.86, 0.3, Math.PI - 0.3); x.stroke();
+    });
+    x.shadowBlur = 0; x.shadowOffsetY = 0;
   } }
+
 ];
 
 /* ---------- Rendern und zwischenspeichern ---------- */
@@ -297,19 +431,125 @@ function bgPickSheet() {
   const tile = (id, label, inner, extra = '') => `<button type="button" class="wp-tile${cur === id ? ' on' : ''}" data-wp="${id}" ${extra}><span class="wp-img">${inner}</span><span class="wp-l">${label}</span></button>`;
   let photo = null; try { photo = localStorage.getItem(BG_KEY); } catch (e) { /* */ }
   openSheet(`<h2>Hintergrund</h2>
-    <p class="small" style="margin:0 2px">Mit Liquid Glass am schönsten: kräftige Bilder mit klaren Kanten – daran sieht man die Lichtbrechung.</p>
+    <p class="small" style="margin:0 2px">Tipp ein Bild an – du siehst es gleich auf deiner Startseite und kannst dort weiterwischen.</p>
     <div class="wp-grid">
       ${tile('soft', 'Sanft', '<i class="wp-soft"></i>')}
       ${WALLS.map((w) => tile(w.id, w.name, `<img src="${wallThumb(w.id, dark)}" alt="">`)).join('')}
       ${photo ? tile('photo', 'Eigenes Foto', `<img src="${photo}" alt="">`) : ''}
     </div>
     <div class="two-btns"><button type="button" class="btn ghost" id="wp-photo">${svg('image')}Foto wählen</button><button type="button" class="btn ghost" id="wp-home">${svg('home')}Startbildschirm</button></div>`, (el) => {
-    $$('[data-wp]', el).forEach((b) => b.onclick = () => {
-      $$('.wp-tile', el).forEach((t) => t.classList.toggle('on', t === b)); vibrate(8);
-      S.settings.bgStyle = b.dataset.wp; save(); bgSync();
-      const r = $('#s-bgname'); if (r) r.textContent = bgName(b.dataset.wp);
-    });
+    // Antippen öffnet die Vorschau auf der Startseite – dort kann man weiterwischen
+    $$('[data-wp]', el).forEach((b) => b.onclick = () => { vibrate(8); wpvOpen(b.dataset.wp); });
     $('#wp-photo', el).onclick = () => { closeSheet(); pickBgPhoto(); };
     $('#wp-home', el).onclick = () => takeHomeWallpaper();
   });
+}
+
+/* ---------- Vorschau: direkt auf der Startseite durchwischen ---------- */
+const WPV = { on: false, paintSeq: 0 };
+function wpvOpts() { let photo = null; try { photo = localStorage.getItem(BG_KEY); } catch (e) { /* */ } return ['soft', ...WALLS.map((w) => w.id), ...(photo ? ['photo'] : [])]; }
+async function wpvSrc(id) {
+  if (id === 'soft') return '';
+  if (id === 'photo') { try { return localStorage.getItem(BG_KEY) || ''; } catch (e) { return ''; } }
+  return wallURL(id, isDark());
+}
+/** Eine Ebene so aussehen lassen wie der Hintergrund mit dieser Wahl */
+function wpvPaint(layer, id) {
+  layer.dataset.id = id;
+  layer.classList.toggle('wall', id !== 'soft'); layer.classList.toggle('photo', id === 'photo');
+  layer.style.backgroundImage = '';
+  wpvSrc(id).then((src) => { if (layer.dataset.id === id && src) layer.style.backgroundImage = `url("${src}")`; });
+}
+function wpvOpen(startId) {
+  if (WPV.on) return;
+  closeSheetNow();
+  if (curPath() !== homeTab()) tabTo(homeTab());
+  window.scrollTo(0, 0);
+  const opts = wpvOpts(); let i = Math.max(0, opts.indexOf(startId || bgStyle()));
+  const orbs = '<i class="orb a"></i><i class="orb b"></i><i class="orb c"></i><i class="orb d"></i>';
+  const real = $('.bg');
+  const mk = () => { const d = document.createElement('div'); d.className = 'bg wpv-l'; d.setAttribute('aria-hidden', 'true'); d.innerHTML = orbs; real.after(d); return d; };
+  const side = mk(); const cur = mk();
+  side.style.transform = 'translate3d(200vw,0,0)';
+  const ui = document.createElement('div'); ui.id = 'wpv';
+  ui.innerHTML = `<div class="wpv-top glass lg-always"><button type="button" class="wpv-x" aria-label="Abbrechen">${svg('close')}</button>
+    <div class="wpv-mid"><b id="wpv-name"></b><span class="wpv-dots">${opts.map(() => '<i></i>').join('')}</span></div>
+    <button type="button" class="btn wpv-ok">${svg('check')}Nehmen</button></div>
+    <div class="wpv-hint glass lg-always"><span>‹</span>Wischen zum Wechseln<span>›</span></div>`;
+  document.body.appendChild(ui);
+  Object.assign(WPV, { on: true, opts, cur, side, ui, pick: null });
+  const W = () => innerWidth;
+  const at = (k) => (k + opts.length) % opts.length;
+  const show = () => {
+    $('#wpv-name', ui).textContent = bgName(opts[i]);
+    $$('.wpv-dots i', ui).forEach((d, k) => d.classList.toggle('on', k === i));
+  };
+  // Nachbarn schon mal zeichnen lassen, damit das Wischen flüssig ist
+  const warm = () => { [1, -1, 2, -2].forEach((d) => { const id = opts[at(i + d)]; if (id !== 'soft' && id !== 'photo') wallURL(id, isDark()); }); };
+  wpvPaint(cur, opts[i]); show(); warm();
+  let x0 = null; let y0 = 0; let t0 = 0; let dx = 0; let dir = 0; let anim = false; let lock = null;
+  const place = (d) => {
+    WPV.cur.style.transform = `translate3d(${d}px,0,0)`;
+    WPV.side.style.transform = `translate3d(${d + (dir > 0 ? W() : -W())}px,0,0)`;
+  };
+  const prep = (d) => { const nd = d < 0 ? 1 : -1; if (nd !== dir) { dir = nd; wpvPaint(WPV.side, opts[at(i + dir)]); } };
+  const settle = (go) => {
+    anim = true; const ease = 'transform .34s cubic-bezier(.2,.8,.2,1)';
+    WPV.cur.style.transition = ease; WPV.side.style.transition = ease;
+    place(go ? (dir > 0 ? -W() : W()) : 0);
+    setTimeout(() => {
+      WPV.cur.style.transition = ''; WPV.side.style.transition = '';
+      if (go) { const t = WPV.cur; WPV.cur = WPV.side; WPV.side = t; i = at(i + dir); show(); warm(); vibrate(6); }
+      WPV.cur.style.transform = ''; WPV.side.style.transform = 'translate3d(200vw,0,0)';
+      dir = 0; anim = false;
+    }, 350);
+  };
+  const step = (d) => { if (anim) return; prep(d); settle(true); };
+  ui.addEventListener('pointerdown', (e) => {
+    if (anim || e.target.closest('button, .wpv-top')) return;
+    e.preventDefault(); x0 = e.clientX; y0 = e.clientY; t0 = performance.now(); dx = 0; lock = null;
+    try { ui.setPointerCapture(e.pointerId); } catch (er) { /* */ }
+  });
+  ui.addEventListener('pointermove', (e) => {
+    if (x0 === null) return;
+    dx = e.clientX - x0;
+    if (lock === null && Math.abs(dx) + Math.abs(e.clientY - y0) > 8) lock = Math.abs(dx) > Math.abs(e.clientY - y0) ? 'x' : 'y';
+    if (lock === 'y') { window.scrollBy(0, -(e.clientY - y0)); y0 = e.clientY; return; }
+    if (lock !== 'x' || !dx) return;
+    prep(dx); place(dx);
+  });
+  const up = (e) => {
+    if (x0 === null) return; x0 = null;
+    if (lock !== 'x') {
+      // Tippen links/rechts blättert auch
+      if (lock === null) { const third = innerWidth / 3; if (e.clientX < third) step(1); else if (e.clientX > third * 2) step(-1); }
+      return;
+    }
+    const v = Math.abs(dx) / Math.max(1, performance.now() - t0);
+    settle(Math.abs(dx) > W() * 0.2 || (v > 0.5 && Math.abs(dx) > 30));
+  };
+  ui.addEventListener('pointerup', up); ui.addEventListener('pointercancel', up);
+  $$('.wpv-dots i', ui).forEach((d, k) => { d.onclick = () => { if (anim || k === i) return; i = k; wpvPaint(WPV.cur, opts[i]); show(); warm(); }; });
+  $('.wpv-x', ui).onclick = () => wpvClose(false);
+  $('.wpv-ok', ui).onclick = () => { WPV.pick = opts[i]; wpvClose(true); };
+  document.documentElement.classList.add('wpv-on');
+  lgQueue();
+}
+/** Vorschau schließen; ok = gewählte Tapete übernehmen. Gibt true zurück, wenn etwas offen war. */
+function wpvClose(ok) {
+  if (!WPV.on) return false;
+  WPV.on = false;
+  const { ui, cur, side } = WPV;
+  const done = () => {
+    document.documentElement.classList.remove('wpv-on');
+    ui.classList.add('out'); cur.classList.add('out'); side.remove();
+    setTimeout(() => { ui.remove(); cur.remove(); }, 260);
+  };
+  if (ok && WPV.pick) {
+    S.settings.bgStyle = WPV.pick; save();
+    const r = $('#s-bgname'); if (r) r.textContent = bgName(WPV.pick);
+    bgSync().then(done, done);
+    toast(bgName(WPV.pick) + ' ist jetzt dein Hintergrund');
+  } else done();
+  return true;
 }

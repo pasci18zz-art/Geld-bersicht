@@ -2,8 +2,14 @@
 'use strict';
 
 /* ================= Was ist neu ================= */
-const APP_VERSION = '3.16';
+const APP_VERSION = '3.17';
 const CHANGELOG = [
+  { v: '3.17', title: 'Liquid Glass wie bei Apple', items: [
+    ['sparkle', 'Neues Glas', 'Klare Mitte, starke Lichtbrechung am Rand, helle Lichtkante – ganz leicht abgedunkelt und weich. Die weißen Flecken an den Ecken sind weg.'],
+    ['image', '14 Hintergründe', 'Sechs neue Bilder: Skyline, Marmor, Ozean, Dünen, Neon und Glasperlen.'],
+    ['repeat', 'Hintergrund ausprobieren', 'Bild antippen und auf der Startseite durchwischen – so siehst du sofort, wie es aussieht.'],
+    ['gear', 'Tönung', 'Unter Aussehen: Klar, Mittel oder Milchig.']
+  ] },
   { v: '3.16', title: 'Gutscheine & Hintergründe', items: [
     ['gift', 'Gutscheine', 'Mit Foto, Code und wo er liegt. Was drauf ist, zählt zum Kontostand – beim Eintragen „mit Gutschein“ bezahlen.'],
     ['image', '8 Hintergründe', 'Neue Hintergrundbilder, eigenes Foto oder das Bild vom Startbildschirm.'],
