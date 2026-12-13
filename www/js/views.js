@@ -393,9 +393,11 @@ VIEWS.buchungen = {
         <button type="button" class="sort-btn glass" id="b-sort" aria-label="Sortierung ändern">${svg('sort')}<span>${SORT_L[bSort]}</span></button>
       </div>
       <div id="tx-list" class="stack">${txListHTML()}</div>
+      <button type="button" class="b-legend-btn" id="b-legend">${svg('dots')}Was bedeuten die kleinen Symbole?</button>
     </div>`;
   },
   mount() {
+    $('#b-legend').onclick = () => badgeLegendSheet();
     $('#b-gs').onclick = () => go('gutscheine'); if ($('#b-gs2')) $('#b-gs2').onclick = () => go('gutscheine');
     $('#back').onclick = () => goBack();
     $('#b-prev').onclick = () => { bKey = shiftKey(bKey, -1); render(false); };
@@ -722,13 +724,13 @@ function planGroups() {
   return [...map.values()];
 }
 VIEWS.geplant = {
-  nav: 'geplant',
+  nav: 'offen',
   html() {
     const groups = planGroups();
     const bal = balance(); const sum = planSum();
     const done = doneList();
     return `<div class="page">
-      <header class="hero"><div class="grow"><div class="sub">Kommt noch</div><h1>Geplant</h1></div>
+      <header class="hero"><div class="grow"><div class="sub">Alles, was noch kommt</div><h1>Geplant</h1></div>
         <div class="hero-actions">${eyeBtnHTML()}<button type="button" class="icon-btn glass primary" id="p-add" aria-label="Neue geplante Buchung">${svg('plus')}</button></div></header>
       ${gpSegHTML('geplant')}
       <section class="card glass forecast">
@@ -1187,7 +1189,7 @@ function saveEntry(btn) {
   else if (F.kind === 'refund') msg = `${eur(amount)} von ${c.name} (${MONTHS[+F.month.slice(5) - 1]}) abgezogen`;
   else if (F.kind === 'transfer') msg = F.acct === 'online' ? `${eur(amount)} abgehoben` : `${eur(amount)} eingezahlt`;
   else msg = F.editId ? 'Gespeichert' : `${F.kind === 'in' ? '+' : '−'}${eur(amount)} eingetragen`;
-  if (newBacks) msg += ` · ${newBacks === 1 ? 'Rückzahlung' : newBacks + ' Rückzahlungen'} in Offen`;
+  if (newBacks) msg += ` · ${newBacks === 1 ? 'Rückzahlung' : newBacks + ' Rückzahlungen'} bei Personen`;
   commit(msg, () => {
     if (payee && F.kind !== 'refund' && F.kind !== 'transfer') S.rules[payee.toLowerCase()] = F.cat;
     let owner;

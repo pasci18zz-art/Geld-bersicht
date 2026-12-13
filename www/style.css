@@ -1324,3 +1324,24 @@ button.mini:active { transform: scale(.93); }
 .wpv-on .hero-home { visibility: hidden; }
 .wpv-hint { animation: wpvHint 4s ease both; }
 @keyframes wpvHint { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ================= 3.18 Personen, Symbole, Teilen ================= */
+.of-people { display: flex; flex-direction: column; gap: 2px; }
+.of-prow { display: flex; align-items: center; gap: 8px; animation: cardIn .5s var(--spring) backwards; animation-delay: calc(var(--i) * 45ms); }
+.of-prow + .of-prow { border-top: 1px solid var(--border); }
+.of-prow .of-head { flex: 1; min-width: 0; padding: 10px 4px; }
+.of-prow .of-left { font-size: 20px; }
+.of-pget { flex: none; display: flex; align-items: center; gap: 5px; border: none; border-radius: 99px; padding: 8px 11px; background: color-mix(in srgb, var(--pos) 16%, transparent); color: var(--pos); font-weight: 800; font-size: 13px; }
+.of-pget svg { width: 15px; height: 15px; stroke-width: 2.6; }
+.of-hint { text-align: center; margin: 4px 0 0; }
+#view:not(.anim) .of-prow { animation: none; }
+.ic-badge.b-people { background: var(--pos); }
+.ic-badge.b-people.open { background: #E8902E; color: #fff; }
+.ic-badge.b-gift { background: #D6478A; color: #fff; }
+.ic-badge.b-receipt { background: #2F6FD6; color: #fff; }
+.ic-badge.b-repeat { background: #8A5BD6; color: #fff; }
+.b-legend-btn { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 6px auto 0; border: none; background: none; color: var(--sub); font-size: 13px; font-weight: 700; padding: 8px 12px; }
+.b-legend-btn svg { width: 16px; height: 16px; }
+.bl-list { display: flex; flex-direction: column; gap: 12px; }
+.bl-row { display: flex; align-items: center; gap: 14px; font-size: 15px; }
+.bl-row .ic-wrap { flex: none; }

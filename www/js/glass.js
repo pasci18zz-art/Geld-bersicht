@@ -132,6 +132,9 @@ const TIPS = [
   { id: 'avail', view: 'start', sel: '.bal-real', title: 'Verfügbar', text: 'Groß steht dein Kontostand, darunter, was nach Geplantem und Zielen frei ist. Lange drücken zum Einstellen.' },
   { id: 'pers', view: 'offen', sel: '[data-pers]', title: 'Verlauf pro Person', text: 'Person antippen: was du ausgelegt hast, was zurückkam und der Stand nach jedem Schritt.' },
   { id: 'glass3', view: 'einstellungen', sel: '[data-sec="look"] > summary', title: 'Hintergründe', text: 'Unter Aussehen: 8 neue Hintergrundbilder, dein eigenes Foto oder das Bild von deinem Startbildschirm.' },
+  { id: 'badges', view: 'buchungen', sel: '.ic-badge', title: 'Kleine Symbole', text: 'Unten am Bild siehst du, was die Buchung ist – z. B. Personen: für andere mitbezahlt, Geschenk: mit Gutschein. Ganz unten in der Liste steht die Erklärung.' },
+  { id: 'gp2', view: 'offen', sel: '.seg[aria-label^="Personen"]', title: 'Personen und Alle', text: 'Hier siehst du, wer dir wie viel schuldet. Bei „Alle“ steht alles Geplante in der Übersicht.' },
+  { id: 'split', view: 'neu', sel: '.who-chip', title: 'Artikel teilen', text: 'Antippen und „Teilen“ wählen – dann die Leute antippen, mit denen du ihn teilst. Mit + und − änderst du die Anteile.' },
   { id: 'budcalc', view: 'auswertung', sel: '#bc-card', title: 'Budget aus Einnahmen', text: 'Stell ein, wie viel Prozent deiner Einnahmen du ausgeben willst. Minus deine Budgets ergibt, was für alles andere frei ist.' }
 ];
 let tipEl = null;

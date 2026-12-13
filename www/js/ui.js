@@ -167,7 +167,7 @@ let navDir = 'fade';
 let scrollMem = {};
 let lastKey = '';
 const homeTab = () => 'start';
-const TAB_ORDER = () => ['start', 'statistik', 'geplant', 'offen', 'auswertung'];
+const TAB_ORDER = () => ['start', 'statistik', 'offen', 'geplant', 'auswertung'];
 const curPath = () => stack[stack.length - 1] || homeTab();
 function parsePath(p) { const i = p.indexOf('/'); return i < 0 ? { name: p, arg: '' } : { name: p.slice(0, i), arg: p.slice(i + 1) }; }
 const route = () => parsePath(curPath());
@@ -237,7 +237,7 @@ function render(changed) {
 
 /* ---------- Leiste unten ---------- */
 const NAV_ITEMS = () => [
-  ['start', 'home', 'Start'], ['statistik', 'bars', 'Statistik'], ['+'], ['geplant', 'calendar', 'Geplant'], ['auswertung', 'chart', 'Auswertung']
+  ['start', 'home', 'Start'], ['statistik', 'bars', 'Statistik'], ['+'], ['offen', 'calendar', 'Geplant'], ['auswertung', 'chart', 'Auswertung']
 ];
 let navSig = '';
 function renderNav(active) {
@@ -367,7 +367,7 @@ function makePeek(name) {
   return el;
 }
 function navGeom(name) {
-  const tab = (VIEWS[name] && VIEWS[name].nav) || name; // „Offen“ gehört zum Tab „Geplant“
+  const tab = (VIEWS[name] && VIEWS[name].nav) || name; // „Alle“ (geplant) gehört zum Tab „Geplant“ (Personen)
   const b = $(`#nav .nav-tab[data-tab="${tab}"]`);
   return b ? { x: b.offsetLeft, w: b.offsetWidth } : null;
 }
@@ -506,10 +506,35 @@ function txRow(t, i = 0) {
   const slip = [t.lines && t.lines.length > 1 ? t.lines.length + ' Posten' : '', backSum ? `${eur(backSum)} zurück${openBack ? ' (offen)' : ''}` : ''].filter(Boolean).join(', ');
   const sub = [t.kind === 'refund' ? (t.payee ? 'von ' + t.payee : 'zurückbekommen') : (t.payee && t.payee !== title ? t.payee : ''), slip || c.name, acctOf(t) === 'bar' ? 'Bar' : isGs(t.acct) ? 'mit Gutschein' : '', dateLabel(t.date)].filter(Boolean).join(' · ');
   return `<button type="button" class="row tx-row" data-tx="${t.id}" style="--i:${i}">
-    <span class="ic-wrap">${catIcon(c, 42)}${t.kind === 'refund' ? `<span class="ic-badge">${svg('refund')}</span>` : ''}</span>
+    <span class="ic-wrap">${catIcon(c, 42)}${txBadgeHTML(t, backSum, openBack)}</span>
     <span class="grow"><span class="r-title ell">${esc(title)}</span><span class="r-sub ell">${esc(sub)}</span></span>
     <span class="r-amt ${isOut ? 'neg' : 'pos'}">${money(t.amount, { sign: isOut ? '-' : '+' })}</span>
   </button>`;
+}
+/** Kleines Symbol unten am Bild: was das für eine Buchung ist (Erklärung in TX_BADGES / Tipp „badges“) */
+const TX_BADGES = [
+  ['refund', 'refund', 'Rückzahlung – jemand hat dir Geld zurückgegeben'],
+  ['people', 'people', 'Für andere mitbezahlt – sie schulden dir was'],
+  ['gift', 'gift', 'Mit Gutschein bezahlt'],
+  ['receipt', 'receipt', 'Bon mit mehreren Posten'],
+  ['repeat', 'repeat', 'Kam aus „Geplant“']
+];
+function txBadgeHTML(t, backSum, openBack) {
+  let k = '';
+  if (t.kind === 'refund') k = 'refund';
+  else if (backSum) k = 'people';
+  else if (isGs(t.acct)) k = 'gift';
+  else if (t.lines && t.lines.length > 1) k = 'receipt';
+  else if (t.planId) k = 'repeat';
+  if (!k) return '';
+  const b = TX_BADGES.find((x) => x[0] === k);
+  return `<span class="ic-badge b-${k}${k === 'people' && openBack ? ' open' : ''}" title="${esc(b[2])}">${svg(b[1])}</span>`;
+}
+function badgeLegendSheet() {
+  openSheet(`<h2>Die kleinen Symbole</h2>
+    <div class="bl-list">${TX_BADGES.map(([k, ic, text]) => `<div class="bl-row"><span class="ic-wrap">${catIcon({ color: 'var(--sub)', icon: 'list' }, 36)}<span class="ic-badge b-${k}">${svg(ic)}</span></span><span>${esc(text)}</span></div>`).join('')}
+    <div class="bl-row"><span class="ic-wrap">${catIcon({ color: 'var(--sub)', icon: 'list' }, 36)}<span class="ic-badge b-people open">${svg('people')}</span></span><span>Orange: Das Geld von den anderen ist noch nicht zurück</span></div></div>
+    <button type="button" class="btn" id="bl-ok">${svg('check')}Alles klar</button>`, (el) => { $('#bl-ok', el).onclick = () => closeSheet(); });
 }
 function bindTxRows(root = document) {
   $$('[data-tx]', root).forEach((b) => b.addEventListener('click', () => go('neu/e' + b.dataset.tx)));

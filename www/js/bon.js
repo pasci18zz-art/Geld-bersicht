@@ -2,8 +2,13 @@
 'use strict';
 
 /* ================= Was ist neu ================= */
-const APP_VERSION = '3.17';
+const APP_VERSION = '3.18';
 const CHANGELOG = [
+  { v: '3.18', title: 'Personen & Teilen', items: [
+    ['people', 'Geplant: Personen und Alle', 'Zuerst siehst du, wer dir wie viel schuldet – egal ob Lidl oder nicht. Bei „Alle“ steht alles Geplante.'],
+    ['check', 'Artikel teilen', 'Unter dem Artikel auf „Ich“ tippen, dann „Teilen“ – und die Leute antippen. Mit + und − die Anteile ändern.'],
+    ['list', 'Kleine Symbole', 'Unten am Bild einer Buchung: für andere mitbezahlt, Gutschein, Bon, Rückzahlung. Erklärung ganz unten in der Liste.']
+  ] },
   { v: '3.17', title: 'Liquid Glass wie bei Apple', items: [
     ['sparkle', 'Neues Glas', 'Klare Mitte, starke Lichtbrechung am Rand, helle Lichtkante – ganz leicht abgedunkelt und weich. Die weißen Flecken an den Ecken sind weg.'],
     ['image', '14 Hintergründe', 'Sechs neue Bilder: Skyline, Marmor, Ozean, Dünen, Neon und Glasperlen.'],
@@ -303,23 +308,32 @@ function assignSheet(i) {
   const l = F.lines[i]; if (!l) return;
   let sh = (l.shares || []).filter((x) => x.w > 0).map((x) => ({ who: x.who, w: x.w }));
   if (!sh.length) sh = [{ who: '', w: 1 }];
+  const multi = /×/.test(l.expr); // mehrere Stück (z. B. 0,89 × 2) → mehrere Personen antippen
+  let split = multi || sh.length > 1;
   openSheet('<div id="as-body"></div>', (el) => {
     const draw = () => {
       const c = calcExpr(l.expr); const parts = lineParts({ expr: l.expr, shares: sh });
       const pool = nameSuggest(personPool(), '', sh.map((x) => x.who)).slice(0, 6);
       const names = ['', ...sh.map((x) => x.who), ...pool].filter((n, j, a) => a.indexOf(n) === j);
       $('#as-body', el).innerHTML = `<div class="between"><h2 class="ell">${esc(l.name || 'Posten ' + (i + 1))}</h2><span class="b">${eur(c)}</span></div>
-        <div class="label">Für wen?</div>
+        ${multi ? '' : segHTML([['one', 'Eine Person'], ['split', 'Teilen']], split ? 'split' : 'one', 'data-assplit', 'aria-label="Für eine Person oder teilen"')}
+        <div class="label">${split ? 'Mit wem teilen?' : 'Für wen?'}</div>
         <div class="chips">${names.map((n) => `<button type="button" class="chip${sh.some((x) => x.who === n) ? ' on' : ''}" data-as="${esc(n)}">${sh.some((x) => x.who === n) ? svg('check') : ''}${n ? esc(n) : 'Ich'}</button>`).join('')}</div>
         <label class="field glass">${svg('plus')}<span class="sr">Andere Person</span><input id="as-new" placeholder="Andere Person" maxlength="30" autocomplete="off" enterkeyhint="done"></label>
         ${sh.length > 1 ? `<div class="label">Anteile</div><div class="as-rows">${sh.map((x, j) => `<div class="as-row"><span class="grow b ell">${x.who ? esc(x.who) : 'Ich'}</span>
           <button type="button" class="icon-btn sm" data-asm="${j}" aria-label="Weniger" ${x.w <= 1 ? 'disabled' : ''}>${svg('minus')}</button><span class="as-w">${x.w}</span>
           <button type="button" class="icon-btn sm" data-asp="${j}" aria-label="Mehr">${svg('plus')}</button><span class="as-c">${eur(parts[j].c)}</span></div>`).join('')}</div>` : ''}
         <button type="button" class="btn" id="as-ok">${svg('check')}Fertig</button>`;
-      const multi = /×/.test(l.expr); // mehrere Stück (z. B. 0,89 × 2) → mehrere Personen antippen; sonst nur eine
+      $$('[data-assplit]', el).forEach((b) => b.onclick = () => {
+        const on = b.dataset.assplit === 'split'; if (on === split) return;
+        split = on; vibrate(6);
+        if (split) { if (!sh.some((x) => !x.who)) sh.unshift({ who: '', w: 1 }); } // teilen heißt meist: du und jemand
+        else { const o = sh.find((x) => x.who) || sh[0]; sh = [{ who: o.who, w: 1 }]; }
+        draw();
+      });
       $$('[data-as]', el).forEach((b) => b.onclick = () => {
         const n = b.dataset.as; const j = sh.findIndex((x) => x.who === n);
-        if (!multi) sh = [{ who: n, w: 1 }];
+        if (!split) sh = [{ who: n, w: 1 }];
         else if (j >= 0) { if (sh.length > 1) sh.splice(j, 1); } else sh.push({ who: n, w: 1 });
         vibrate(6); draw();
       });
@@ -340,13 +354,6 @@ function assignSheet(i) {
 
 /* ================= Tab „Offen“: wer schuldet mir was ================= */
 const openRefunds = () => S.plans.filter((p) => p.kind === 'refund' && refundLeft(p) > 0);
-/** Aus dem Lidl? (Kategorie Lidl oder Bon/Ausgabe bei Lidl) */
-function isLidl(p) {
-  const c = catById(p.cat);
-  if (p.cat === 'c_lidl' || (c && /^lidl$/i.test(c.name))) return true;
-  const o = p.fromId && (S.tx.find((t) => t.id === p.fromId) || S.plans.find((x) => x.id === p.fromId));
-  return !!(o && /lidl/i.test(o.payee || ''));
-}
 const personByName = (n) => S.people.find((p) => p.name.trim().toLowerCase() === String(n || '').trim().toLowerCase());
 /** Neue Namen automatisch in die Personen-Liste (Einstellungen) aufnehmen */
 function ensurePeople(names) {
@@ -359,7 +366,7 @@ function initialsOf(name) {
 }
 function openByPerson() {
   const map = new Map();
-  openRefunds().filter(isLidl).forEach((p) => {
+  openRefunds().forEach((p) => {
     const name = (p.payee || '').trim(); const k = name.toLowerCase() || '~';
     if (!map.has(k)) map.set(k, { key: k, name: name || 'Ohne Namen', plans: [], left: 0 });
     const g = map.get(k); g.plans.push(p); g.left += refundLeft(p);
@@ -388,27 +395,32 @@ function refundItemHTML(p, i) {
     <span class="grow"><span class="r-title ell">${esc(w.title)}</span><span class="r-sub ell">${esc(w.sub || c.name)}${p.paid ? ` · ${eur(p.paid)} schon bekommen` : ''}</span></span>
     <span class="r-amt pos">${money(refundLeft(p), { force: true })}</span></button>`;
 }
-/** Oben umschalten: Geplant | Offen (beides unter dem Tab „Geplant“) */
-const gpSegHTML = (cur) => segHTML([['geplant', 'Geplant'], ['offen', 'Lidl']], cur, 'data-gp', 'aria-label="Geplant oder Lidl"');
+/** Oben umschalten: Personen (wer schuldet mir was) | Alle (alles Geplante) – beides unter dem Tab „Geplant“ */
+const gpSegHTML = (cur) => segHTML([['offen', 'Personen'], ['geplant', 'Alle']], cur, 'data-gp', 'aria-label="Personen oder alle geplanten Buchungen"');
 function bindGpSeg() {
   $$('[data-gp]').forEach((b) => b.onclick = () => { if (b.dataset.gp === route().name) return; segMove(b); vibrate(6); setTimeout(() => tabTo(b.dataset.gp), 150); });
 }
+/** Kurz, wofür jemand etwas schuldet: „Brot, Monster, Pizza +2“ */
+function oweWhat(plans) {
+  const t = []; plans.forEach((p) => refundWhat(p).title.split(', ').forEach((x) => { if (x && !t.includes(x)) t.push(x); }));
+  return t.length > 3 ? t.slice(0, 3).join(', ') + ' +' + (t.length - 3) : t.join(', ');
+}
 VIEWS.offen = {
-  nav: 'geplant',
+  nav: 'offen',
   html() {
     const groups = openByPerson(); const total = groups.reduce((s, g) => s + g.left, 0);
     return `<div class="page">
-      <header class="hero"><div class="grow"><div class="sub">Schuldet dir noch</div><h1>Lidl</h1></div>
+      <header class="hero"><div class="grow"><div class="sub">Schulden dir noch</div><h1>Personen</h1></div>
         <div class="hero-actions">${eyeBtnHTML()}<button type="button" class="icon-btn glass primary" id="of-add" aria-label="Jemand schuldet mir etwas">${svg('plus')}</button></div></header>
       ${gpSegHTML('offen')}
       ${groups.length ? `<section class="card glass of-total"><span class="small">Insgesamt</span><span class="of-sum">${money(total, { force: true })}</span><span class="small">von ${groups.length} ${groups.length === 1 ? 'Person' : 'Personen'}</span></section>
-      ${groups.map((g, gi) => `<section class="card glass pad-s of-person" style="--i:${gi}">
-        <button type="button" class="of-head of-link" data-pers="${esc(g.name)}">${avatarOf(g.name)}<span class="grow"><span class="b block">${esc(g.name)}</span><span class="small">${g.plans.length} ${g.plans.length === 1 ? 'Eintrag' : 'Einträge'} · Verlauf ansehen</span></span>
-          <span class="of-left">${money(g.left, { force: true })}</span>${svg('next')}</button>
-        ${g.plans.map((p, i) => refundItemHTML(p, i)).join('')}
-        <button type="button" class="btn of-get" data-ofget="${esc(g.key)}">${svg('check')}Geld bekommen</button>
-      </section>`).join('')}`
-    : `<section class="card glass">${emptyHTML('cart', 'Gerade schuldet dir niemand etwas aus dem Lidl.', '<button type="button" class="btn small-btn" id="of-add2">Eintragen, wer dir was schuldet</button>')}</section>`}
+      <section class="card glass pad-s of-people">${groups.map((g, gi) => `<div class="of-prow" style="--i:${gi}">
+        <button type="button" class="of-head of-link" data-pers="${esc(g.name)}">${avatarOf(g.name, 42)}<span class="grow"><span class="b block ell">${esc(g.name)}</span><span class="small ell block">${esc(oweWhat(g.plans)) || (g.plans.length + ' ' + (g.plans.length === 1 ? 'Eintrag' : 'Einträge'))}</span></span>
+          <span class="of-left">${money(g.left, { force: true })}</span></button>
+        <button type="button" class="of-pget" data-ofget="${esc(g.key)}" aria-label="Geld von ${esc(g.name)} bekommen">${svg('check')}<span>Bekommen</span></button>
+      </div>`).join('')}</section>
+      <p class="small of-hint">Person antippen: alles, was sie dir schuldet, und was schon zurückkam.</p>`
+    : `<section class="card glass">${emptyHTML('people', 'Gerade schuldet dir niemand etwas.<br>Tipp beim Eintragen oben auf eine Person und dann auf den Artikel – dann steht es hier.', '<button type="button" class="btn small-btn" id="of-add2">Eintragen, wer dir was schuldet</button>')}</section>`}
     </div>`;
   },
   mount() {
