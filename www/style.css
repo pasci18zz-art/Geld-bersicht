@@ -1436,3 +1436,5 @@ button.mini:active { transform: scale(.93); }
 .st-custom input { min-width: 0; font-size: 14px; }
 .liquid #nav, .liquid .dock { background: color-mix(in srgb, var(--card-solid) 56%, transparent); }
 .liquid .sheet { background: color-mix(in srgb, var(--card-solid) 74%, transparent); }
+/* Sprechblasen und Meldungen liegen über Text – deshalb dichter */
+.tip-bubble.glass, .liquid .tip-bubble.glass, .liquid[data-theme] .tip-bubble.glass, :root.liquid #toast.glass, :root.liquid[data-theme] #toast.glass { background: color-mix(in srgb, var(--card-solid) 84%, transparent); }
