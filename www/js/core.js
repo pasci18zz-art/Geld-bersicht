@@ -49,7 +49,7 @@ function dueLabel(ds) {
   if (n === -1) return 'seit gestern fällig';
   if (n < 0) return `seit ${-n} Tagen fällig`;
   if (n < 7) return `in ${n} Tagen`;
-  return dateLabel(ds);
+  return n < 300 ? dateLabel(ds).replace(/ \d{4}$/, '') : dateLabel(ds);
 }
 /** Cent → "1.234,56 €" (ohne Verstecken – für Texte wie Meldungen) */
 function eur(c) {
@@ -390,7 +390,7 @@ const catIcon = (c, size = 40, extra = '') => `<span class="cat-ic${c.photo ? ' 
 
 /* ---------- Zeiträume ---------- */
 /** Schlüssel: w2026-11-16 (Woche ab Montag) · m2026-11 · y2026 */
-/* Zeiträume als Schlüssel: w2026-11-30 (Woche), m2026-11 (Monat), y2026 (Jahr), d7_2026-12-02 (7 Tage bis zu diesem Tag) */
+/* Zeiträume als Schlüssel: w2026-11-30 (Woche), m2026-11 (Monat), y2026 (Jahr), d7_2026-12-02 (7 Tage bis zu diesem Tag), c2026-01-01_2026-06-30 (frei) */
 let lastDaysN = 7;
 function keyFor(type, ds = todayStr()) {
   if (type === 'd') return 'd' + lastDaysN + '_' + todayStr();
@@ -405,6 +405,7 @@ const daysKey = (key, n) => 'd' + n + '_' + daysOf(key).end;
 /** Ist das schon der neueste Zeitraum (weiter nach vorne geht nicht)? */
 function isLatest(key) {
   if (key[0] === 'd') return daysOf(key).end >= todayStr();
+  if (key[0] === 'c') return key.slice(1).split('_')[1] >= todayStr();
   return key >= keyFor(key[0]);
 }
 function rangeOf(key) {
@@ -419,6 +420,7 @@ function rangeOf(key) {
     const label = a.getMonth() === b.getMonth() ? `${a.getDate()}.–${b.getDate()}. ${MONTHS_S[b.getMonth()]}` : `${a.getDate()}. ${MONTHS_S[a.getMonth()]} – ${b.getDate()}. ${MONTHS_S[b.getMonth()]}`;
     return { type: 'w', from: v, to, label, name: key === keyFor('w') ? 'Diese Woche' : label };
   }
+  if (t === 'c') { const [from, to] = v.split('_'); const label = stLabel(from, to); return { type: 'c', from, to, label, name: label }; }
   if (t === 'y') return { type: 'y', from: v + '-01-01', to: v + '-12-31', label: v, name: v === todayStr().slice(0, 4) ? 'Dieses Jahr' : v };
   return { type: 'm', from: v + '-01', to: lastDay(v), label: monthName(v), name: v === curMonth() ? 'Dieser Monat' : monthName(v) };
 }

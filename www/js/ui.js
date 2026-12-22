@@ -167,7 +167,7 @@ let navDir = 'fade';
 let scrollMem = {};
 let lastKey = '';
 const homeTab = () => 'start';
-const TAB_ORDER = () => ['start', 'statistik', 'offen', 'geplant', 'auswertung'];
+const TAB_ORDER = () => ['start', 'statistik', 'offen', 'geplant', 'budget'];
 const curPath = () => stack[stack.length - 1] || homeTab();
 function parsePath(p) { const i = p.indexOf('/'); return i < 0 ? { name: p, arg: '' } : { name: p.slice(0, i), arg: p.slice(i + 1) }; }
 const route = () => parsePath(curPath());
@@ -237,7 +237,7 @@ function render(changed) {
 
 /* ---------- Leiste unten ---------- */
 const NAV_ITEMS = () => [
-  ['start', 'home', 'Start'], ['statistik', 'bars', 'Statistik'], ['+'], ['offen', 'calendar', 'Geplant'], ['auswertung', 'chart', 'Auswertung']
+  ['start', 'home', 'Start'], ['statistik', 'bars', 'Statistik'], ['+'], ['offen', 'calendar', 'Geplant'], ['budget', 'target', 'Budget']
 ];
 let navSig = '';
 function renderNav(active) {
@@ -490,12 +490,13 @@ function applyTheme() {
 
 /* ---------- Kleine Bausteine ---------- */
 const ACCT_NAME = { online: 'Konto', bar: 'Bar' };
-function txRow(t, i = 0) {
+function txRow(t, i = 0, showDate = true) {
+  const day = showDate ? dateLabel(t.date) : '';
   if (t.kind === 'transfer') {
     const from = ACCT_NAME[acctOf(t)]; const to = ACCT_NAME[t.to || 'bar'];
     return `<button type="button" class="row tx-row" data-tx="${t.id}" style="--i:${i}">
       ${catIcon({ color: 'var(--sub)', icon: 'banknote' }, 42)}
-      <span class="grow"><span class="r-title ell">${esc(t.title || (t.to === 'online' ? 'Eingezahlt' : 'Abgehoben'))}</span><span class="r-sub ell">${from} → ${to} · ${dateLabel(t.date)}</span></span>
+      <span class="grow"><span class="r-title ell">${esc(t.title || (t.to === 'online' ? 'Eingezahlt' : 'Abgehoben'))}</span><span class="r-sub ell">${from} → ${to}${day ? ' · ' + day : ''}</span></span>
       <span class="r-amt zero">${money(t.amount)}</span></button>`;
   }
   const c = catById(t.cat);
@@ -503,12 +504,12 @@ function txRow(t, i = 0) {
   const title = t.title || t.payee || c.name;
   const backSum = (t.backs || []).reduce((s, b) => s + b.c, 0);
   const openBack = (t.backs || []).some((b) => S.plans.some((p) => p.id === b.planId));
-  const slip = [t.lines && t.lines.length > 1 ? t.lines.length + ' Posten' : '', backSum ? `${eur(backSum)} zurück${openBack ? ' (offen)' : ''}` : ''].filter(Boolean).join(', ');
-  const sub = [t.kind === 'refund' ? (t.payee ? 'von ' + t.payee : 'zurückbekommen') : (t.payee && t.payee !== title ? t.payee : ''), slip || c.name, acctOf(t) === 'bar' ? 'Bar' : isGs(t.acct) ? 'mit Gutschein' : '', dateLabel(t.date)].filter(Boolean).join(' · ');
+  const slip = [t.lines && t.lines.length > 1 ? t.lines.length + ' Posten' : '', backSum ? `${eur(backSum)} ${openBack ? 'offen' : 'zurück'}` : ''].filter(Boolean).join(' · ');
+  const sub = [t.kind === 'refund' ? (t.payee ? 'von ' + t.payee : 'zurückbekommen') : (t.payee && t.payee !== title ? t.payee : ''), slip || (c.name !== title && c.name !== t.payee ? c.name : ''), acctOf(t) === 'bar' ? 'Bar' : isGs(t.acct) ? 'mit Gutschein' : '', day].filter(Boolean).join(' · ') || 'Konto';
   return `<button type="button" class="row tx-row" data-tx="${t.id}" style="--i:${i}">
     <span class="ic-wrap">${catIcon(c, 42)}${txBadgeHTML(t, backSum, openBack)}</span>
     <span class="grow"><span class="r-title ell">${esc(title)}</span><span class="r-sub ell">${esc(sub)}</span></span>
-    <span class="r-amt ${isOut ? 'neg' : 'pos'}">${money(t.amount, { sign: isOut ? '-' : '+' })}</span>
+    <span class="r-amt ${isOut ? '' : 'pos'}">${money(t.amount, { sign: isOut ? '-' : '+' })}</span>
   </button>`;
 }
 /** Kleines Symbol unten am Bild: was das für eine Buchung ist (Erklärung in TX_BADGES / Tipp „badges“) */

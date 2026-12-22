@@ -2,8 +2,15 @@
 'use strict';
 
 /* ================= Was ist neu ================= */
-const APP_VERSION = '3.18';
+const APP_VERSION = '4.0';
 const CHANGELOG = [
+  { v: '4.0', title: 'Aufgeräumt', items: [
+    ['sparkle', 'Alles ruhiger und besser lesbar', 'Unter dem Text liegt jetzt eine ruhige Fläche, der Rand bleibt klares Glas. Farbe gibt es nur noch für Geld, das reinkommt.'],
+    ['bars', 'Statistik: alles an einer Stelle', 'Monat, Jahr, eigener Zeitraum und deine Rückblicke. Das Diagramm kannst du zur Seite wischen.'],
+    ['target', 'Budget statt Auswertung', 'Nur noch deine Budgets und Sparziele.'],
+    ['calendar', 'Überall dieselbe Zeitraum-Leiste', 'Antippen und aussuchen, mit den Pfeilen blättern.'],
+    ['list', 'Buchungen: eine Liste', 'Auf Einnahmen, Ausgaben oder Zurück tippen filtert. Die größten Ausgaben findest du mit dem Knopf „Neueste“.']
+  ] },
   { v: '3.18', title: 'Personen & Teilen', items: [
     ['people', 'Geplant: Personen und Alle', 'Zuerst siehst du, wer dir wie viel schuldet – egal ob Lidl oder nicht. Bei „Alle“ steht alles Geplante.'],
     ['check', 'Artikel teilen', 'Unter dem Artikel auf „Ich“ tippen, dann „Teilen“ – und die Leute antippen. Mit + und − die Anteile ändern.'],
@@ -110,21 +117,25 @@ const CHANGELOG = [
     ['flag', 'Sparziele', 'In der Auswertung, mit Schätzung, wann du es schaffst.']
   ] }
 ];
+let wnAll = false; // alle alten Versionen zeigen
 VIEWS.neuigkeiten = {
   nav: null,
+  init() { wnAll = false; },
   html() {
-    const [cur, ...old] = CHANGELOG;
+    const [cur, ...rest] = CHANGELOG; const old = wnAll ? rest : rest.slice(0, 3);
     const item = ([ic, t, d], i) => `<div class="wn-item" style="--i:${i}"><span class="wn-ic">${svg(ic)}</span><span class="grow"><span class="b block">${esc(t)}</span><span class="small">${esc(d)}</span></span></div>`;
     return `<div class="page wn-page">
       <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><span class="grow"></span></div>
       <header class="wn-hero"><span class="wn-badge">Version ${esc(cur.v)}</span><h1>Was ist neu</h1><p class="small">${esc(cur.title)}</p></header>
       <section class="card glass pad">${cur.items.map(item).join('')}</section>
-      ${old.map((c) => `<details class="card glass wn-old"><summary><span class="b">${esc(c.v)}</span> · ${esc(c.title)}${svg('next')}</summary>${c.items.map(item).join('')}</details>`).join('')}
+      <section class="card glass wn-olds">${old.map((c) => `<details class="wn-old"><summary><span class="b">${esc(c.v)}</span><span class="grow ell">${esc(c.title)}</span>${svg('next')}</summary>${c.items.map(item).join('')}</details>`).join('')}
+        ${wnAll ? '' : `<button type="button" class="link wn-more" id="wn-more">Ältere Versionen (${rest.length - 3})</button>`}</section>
       <button type="button" class="btn" id="wn-ok">${svg('check')}Los geht's</button>
     </div>`;
   },
   mount() {
     $('#back').onclick = () => goBack();
+    if ($('#wn-more')) $('#wn-more').onclick = () => { wnAll = true; render(false); };
     $('#wn-ok').onclick = () => goBack();
   }
 };
@@ -410,16 +421,15 @@ VIEWS.offen = {
   html() {
     const groups = openByPerson(); const total = groups.reduce((s, g) => s + g.left, 0);
     return `<div class="page">
-      <header class="hero"><div class="grow"><div class="sub">Schulden dir noch</div><h1>Personen</h1></div>
+      <header class="hero"><h1 class="grow">Geplant</h1>
         <div class="hero-actions">${eyeBtnHTML()}<button type="button" class="icon-btn glass primary" id="of-add" aria-label="Jemand schuldet mir etwas">${svg('plus')}</button></div></header>
       ${gpSegHTML('offen')}
-      ${groups.length ? `<section class="card glass of-total"><span class="small">Insgesamt</span><span class="of-sum">${money(total, { force: true })}</span><span class="small">von ${groups.length} ${groups.length === 1 ? 'Person' : 'Personen'}</span></section>
-      <section class="card glass pad-s of-people">${groups.map((g, gi) => `<div class="of-prow" style="--i:${gi}">
-        <button type="button" class="of-head of-link" data-pers="${esc(g.name)}">${avatarOf(g.name, 42)}<span class="grow"><span class="b block ell">${esc(g.name)}</span><span class="small ell block">${esc(oweWhat(g.plans)) || (g.plans.length + ' ' + (g.plans.length === 1 ? 'Eintrag' : 'Einträge'))}</span></span>
-          <span class="of-left">${money(g.left, { force: true })}</span></button>
-        <button type="button" class="of-pget" data-ofget="${esc(g.key)}" aria-label="Geld von ${esc(g.name)} bekommen">${svg('check')}<span>Bekommen</span></button>
-      </div>`).join('')}</section>
-      <p class="small of-hint">Person antippen: alles, was sie dir schuldet, und was schon zurückkam.</p>`
+      ${groups.length ? `<section class="card glass pad-s of-people"><div class="of-total"><span>Du bekommst noch</span><b>${money(total, { force: true })}</b></div>
+      ${groups.map((g, gi) => `<div class="of-prow" style="--i:${gi}">
+        <button type="button" class="of-head of-link" data-pers="${esc(g.name)}">${avatarOf(g.name, 42)}<span class="grow"><span class="r-title ell">${esc(g.name)}</span><span class="r-sub ell">${esc(oweWhat(g.plans)) || (g.plans.length + ' ' + (g.plans.length === 1 ? 'Eintrag' : 'Einträge'))}</span></span>
+          <span class="r-amt">${money(g.left, { force: true })}</span></button>
+        <button type="button" class="ok-btn" data-ofget="${esc(g.key)}" aria-label="Geld von ${esc(g.name)} bekommen" title="Bekommen">${svg('check')}</button>
+      </div>`).join('')}</section>`
     : `<section class="card glass">${emptyHTML('people', 'Gerade schuldet dir niemand etwas.<br>Tipp beim Eintragen oben auf eine Person und dann auf den Artikel – dann steht es hier.', '<button type="button" class="btn small-btn" id="of-add2">Eintragen, wer dir was schuldet</button>')}</section>`}
     </div>`;
   },

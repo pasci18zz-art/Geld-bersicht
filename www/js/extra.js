@@ -10,13 +10,14 @@ VIEWS.einstellungen = {
     const st = S.settings; const bal = balance();
     const lb = st.lastBackup ? new Date(st.lastBackup).toLocaleDateString('de-DE') : 'noch nie';
     const tog = (id, on, icon, label, sub) => `<button type="button" class="toggle-row" id="${id}" aria-pressed="${!!on}">${svg(icon)}<span class="grow">${label}${sub ? `<span class="small block">${sub}</span>` : ''}</span><span class="switch"></span></button>`;
-    const sec = (id, icon, color, title, sub, body) => `<details class="card glass set-sec" data-sec="${id}"${setOpen.has(id) ? ' open' : ''}>
+    const sec = (id, icon, color, title, sub, body) => `<details class="set-sec" data-sec="${id}"${setOpen.has(id) ? ' open' : ''}>
       <summary>${catIcon({ color, icon }, 40)}<span class="grow"><span class="r-title">${title}</span><span class="r-sub ell">${sub}</span></span><span class="chev">${svg('next')}</span></summary>
       <div class="set-body">${body}</div></details>`;
     const onlyApp = (what) => (isNative() ? '' : `<p class="small" style="margin:4px 2px">${what} gibt es nur in der installierten App.</p>`);
     return `<div class="page set-page">
       <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><h1 class="center">Einstellungen</h1>${eyeBtnHTML()}</div>
 
+      <section class="card glass set-group">
       ${sec('look', 'sparkle', '#8A5BD6', 'Aussehen', { auto: 'Wie Handy', light: 'Hell', dark: 'Dunkel' }[st.theme] + ({ none: ' · ohne Glas', frost: ' · Frosted', liquid: ' · Liquid Glass' }[glassMode()]) + (st.motion === false ? ' · ohne Animationen' : ''), `
         ${segHTML([['auto', 'Wie Handy'], ['light', 'Hell'], ['dark', 'Dunkel']], st.theme, 'data-theme-pick', 'aria-label="Hell oder dunkel"')}
         <div class="label">Glas</div>
@@ -24,9 +25,11 @@ VIEWS.einstellungen = {
         ${glassMode() === 'liquid' ? `<div class="label">Tönung</div>${segHTML([['clear', 'Klar'], ['mid', 'Mittel'], ['milk', 'Milchig']], st.lgTint || 'clear', 'data-lgt-pick', 'aria-label="Tönung des Glases"')}` : ''}
         <div class="label">Hintergrund</div>
         <button type="button" class="row" id="s-bg">${catIcon({ color: '#1F9E96', icon: 'image' }, 40)}<span class="grow"><span class="r-title">Hintergrundbild</span><span class="r-sub" id="s-bgname">${bgName(bgStyle())}</span></span>${svg('next')}</button>
-        ${tog('s-motion', st.motion !== false, 'bolt', 'Animationen')}`)}
+        ${tog('s-motion', st.motion !== false, 'bolt', 'Animationen')}
+        ${tog('s-jump', st.jumpHome !== false, 'home', 'Nach einer Pause zur Startseite', 'Nach mehr als 2 Minuten')}`)}
 
-      ${sec('hide', 'eyeOff', '#2F6FD6', 'Verstecken', st.privacy ? (inHideWindow() ? 'Zeitfenster an · gerade versteckt' : 'Zeitfenster an') : 'Nur mit dem Auge oben', `
+      ${sec('hide', 'lock', '#D6478A', 'Privatsphäre', [st.lock ? 'App-Sperre an' : 'App-Sperre aus', st.privacy ? (inHideWindow() ? 'gerade versteckt' : 'versteckt nach Uhrzeit') : ''].filter(Boolean).join(' · '), `
+        <div class="label">Beträge verstecken</div>
         ${tog('s-priv', st.privacy, 'clock', 'Zu bestimmten Zeiten verstecken', 'Zum Beispiel in der Schule')}
         <div class="label">Welche Beträge</div>
         <div class="chips" style="padding:2px 2px 6px">${[2000, 5000, 10000, 0].map((v) => `<button type="button" class="chip${st.privacyLimit === v ? ' on' : ''}" data-plim="${v}">${v ? 'über ' + v / 100 + ' €' : 'alle'}</button>`).join('')}</div>
@@ -35,9 +38,8 @@ VIEWS.einstellungen = {
           <span class="hw-name">${WD_L[wd].slice(0, 2)}</span>
           <span class="hw-wins">${wins.length ? wins.map((w, i) => `<span class="hw-win"><input type="time" value="${esc(w[0])}" data-hw="${wd}:${i}:0" aria-label="${WD_L[wd]} von"><span>–</span><input type="time" value="${esc(w[1])}" data-hw="${wd}:${i}:1" aria-label="${WD_L[wd]} bis"><button type="button" class="hw-x" data-hwdel="${wd}:${i}" aria-label="Zeitfenster löschen">${svg('close')}</button></span>`).join('') : '<span class="small">immer sichtbar</span>'}</span>
           <button type="button" class="hw-add" data-hwadd="${wd}" aria-label="Zeitfenster für ${WD_L[wd]} hinzufügen">${svg('plus')}</button>
-        </div>`; }).join('')}</div>` : ''}`)}
-
-      ${sec('safe', 'lock', '#D6478A', 'Sicherheit', (st.lock ? 'App-Sperre an' : 'App-Sperre aus') + (st.revealBio !== false ? ' · Aufdecken mit Fingerabdruck' : ''), `
+        </div>`; }).join('')}</div>` : ''}
+        <div class="label">Fingerabdruck & Sperre</div>
         ${tog('s-lock', st.lock, 'lock', 'App-Sperre mit Fingerabdruck')}
         ${st.lock ? `<div class="chips" style="padding:2px 2px 8px">${[[0, 'Sofort'], [60, 'nach 1 Min'], [300, 'nach 5 Min']].map(([v, l]) => `<button type="button" class="chip${st.lockDelay === v ? ' on' : ''}" data-ldel="${v}">${l}</button>`).join('')}</div>` : ''}
         ${tog('s-rbio', st.revealBio !== false, 'finger', 'Aufdecken mit Fingerabdruck')}
@@ -57,6 +59,9 @@ VIEWS.einstellungen = {
         ${st.widgetGlass ? `<button type="button" class="btn ghost" id="s-wglass-x">${svg('trash')}Glas-Hintergrund entfernen</button>` : ''}
         <p class="small" style="margin:4px 2px 0">Tipp: Das Widget einmal antippen, dann passt das Glas genau an seine Stelle.</p>`)}
 
+      </section>
+
+      <section class="card glass set-group">
       ${sec('money', 'bank', '#1E7D4E', 'Kontostand & Import', bal === null ? 'Noch nicht eingerichtet' : (st.availOn ? 'Verfügbar wird gezeigt · ' : 'Aktuell ') + money(bal, { force: true }), `
         ${tog('s-avail', st.availOn, 'bank', 'Verfügbares Geld auf der Startseite', 'Unter dem Kontostand: minus Geplantes und Sparziele')}
         ${st.availOn ? `<button type="button" class="row" id="s-avail-cfg">${catIcon({ color: '#1E7D4E', icon: 'list' }, 40)}<span class="grow"><span class="r-title">Was wird eingerechnet?</span><span class="r-sub">Geht auch: lange auf den Kontostand drücken</span></span>${svg('next')}</button>` : ''}
@@ -81,8 +86,7 @@ VIEWS.einstellungen = {
         </div>
         <p class="small" style="margin:8px 2px 0">Alles bleibt nur auf diesem Gerät.</p>`)}
 
-      ${sec('more', 'home', '#C99A1E', 'Extras', st.jumpHome !== false ? 'Nach Pause zur Startseite' : 'Aus', `
-        ${tog('s-jump', st.jumpHome !== false, 'home', 'Nach einer Pause zur Startseite', 'Nach mehr als 2 Minuten')}`)}
+      </section>
 
       <section class="card glass pad-s">
         <button type="button" class="row" id="s-news">${catIcon({ color: 'var(--accent)', icon: 'sparkle' }, 40)}<span class="grow"><span class="r-title">Was ist neu</span><span class="r-sub">Version ${APP_VERSION}</span></span>${svg('next')}</button>

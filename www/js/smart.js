@@ -202,14 +202,14 @@ VIEWS.wrapped = {
     $('#wr-prev').onclick = () => { if (isHold()) { arm(); return; } goTo(wrIdx - 1); };
     $('#wr-next').onclick = () => { if (isHold()) { arm(); return; } if (wrIdx < last) goTo(wrIdx + 1); };
     if ($('#wr-done')) $('#wr-done').onclick = (e) => { e.stopPropagation(); clearTimeout(wrTimer); goBack(); };
-    if ($('#wr-det')) $('#wr-det').onclick = (e) => { e.stopPropagation(); clearTimeout(wrTimer); replaceTo('details/' + arg); };
+    if ($('#wr-det')) $('#wr-det').onclick = (e) => { e.stopPropagation(); clearTimeout(wrTimer); openStat(arg); };
     if (wrIdx === last) { $('#wr-prev').style.height = '40%'; $('#wr-next').style.display = 'none'; }
     const arm = () => { clearTimeout(wrTimer); if (wrIdx < last && motionOn()) wrTimer = setTimeout(() => { if (route().name === 'wrapped') goTo(wrIdx + 1); }, 6500); };
     arm();
     $$('#wr-slide [data-count]').forEach((el) => countUp(el, +el.dataset.count, 1100));
   }
 };
-/** Abschnitt in der Auswertung: Rückblicke für Woche, Monat, Jahr */
+/** Abschnitt in der Statistik: Rückblicke für Woche, Monat, Jahr */
 function wrapEntryHTML(year) {
   const lw = keyFor('w', addDays(todayStr(), -7)); const lm = addMonth(curMonth(), -1);
   const months = [];
@@ -353,7 +353,7 @@ VIEWS.pers = {
         <div class="stat3 inner two"><div><span class="small">Für ${esc(name)} ausgelegt</span><span class="b">${money(h.owed)}</span></div><div><span class="small">Zurückbekommen</span><span class="b pos">${money(h.paid)}</span></div></div>
       </section>
       <div class="two-btns">
-        ${h.open > 0 ? `<button type="button" class="btn" id="pe-get">${svg('check')}Geld bekommen</button>` : ''}
+        ${h.open > 0 ? `<button type="button" class="btn" id="pe-get">${svg('check')}Bekommen</button>` : ''}
         <button type="button" class="btn ghost" id="pe-add">${svg('plus')}Mitgebracht</button>
       </div>
       <section class="card glass pad-s"><h2 class="h2">Verlauf</h2>
@@ -390,7 +390,7 @@ function budgetCalc(cfg = S.settings.budgetCalc) {
 }
 function budgetCalcHTML() {
   const b = budgetCalc();
-  if (!b) return `<button type="button" class="row bc-card bc-cta" id="bc-card">${catIcon({ color: '#1E7D4E', icon: 'piggy' }, 40)}<span class="grow"><span class="r-title">Budget aus Einnahmen berechnen</span><span class="r-sub">Ein Teil deiner Einnahmen minus deine Budgets = frei für alles andere</span></span>${svg('next')}</button>`;
+  if (!b) return `<button type="button" class="row bc-card bc-cta" id="bc-card">${catIcon({ color: '#1E7D4E', icon: 'piggy' }, 40)}<span class="grow"><span class="r-title">Wie viel darf ich ausgeben?</span><span class="r-sub">Aus deinen Einnahmen berechnen</span></span>${svg('next')}</button>`;
   const p = b.free > 0 ? clamp(Math.round(b.spent / b.free * 100), 0, 100) : 100; const over = b.left < 0;
   return `<button type="button" class="bc-card" id="bc-card" aria-label="Budget aus Einnahmen ändern">
     <span class="between"><span class="r-title">Frei für alles andere</span><b class="bc-free ${b.free < 0 ? 'neg' : ''}">${money(b.free, { force: true })}</b></span>

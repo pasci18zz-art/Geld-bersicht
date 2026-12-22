@@ -1,14 +1,14 @@
 /* Geld – Statistik: Bilanz, Kontostand-Verlauf, Einnahmen/Ausgaben als Balken, Kategorien gegenüberstellen */
 'use strict';
 
-const STP = { id: 'm0', from: null, to: null }; // gewählter Zeitraum
+const STP = { id: 'm0', from: null, to: null }; // gewählter Zeitraum der Statistik
 let stSel = ['_in', '_out']; // Rein & Raus: was im Diagramm steht
 let stCats = null; // Kategorien: welche gegenübergestellt werden (null = die zwei größten)
 let stTopic = 'ueber'; // worüber die Seite gerade redet
 const ST_TOPICS = [['ueber', 'Überblick'], ['stand', 'Kontostand'], ['rein', 'Rein & Raus'], ['kat', 'Kategorien']];
 let stChart = 'bars'; // 'bars' | 'line'
 let stPick = -1; // angetippter Balken
-const ST_PRESETS = [['m0', 'Dieser Monat'], ['m1', 'Letzter Monat'], ['l3', 'Letzte 3 Monate'], ['l6', 'Letzte 6 Monate'], ['l12', 'Letzte 12 Monate'], ['y0', 'Dieses Jahr'], ['y1', 'Letztes Jahr'], ['all', 'Alles']];
+const ST_PRESETS = [['w0', 'Diese Woche'], ['w1', 'Letzte Woche'], ['m0', 'Dieser Monat'], ['m1', 'Letzter Monat'], ['d7', 'Letzte 7 Tage'], ['d30', 'Letzte 30 Tage'], ['l3', 'Letzte 3 Monate'], ['l6', 'Letzte 6 Monate'], ['y0', 'Dieses Jahr'], ['y1', 'Letztes Jahr'], ['l12', 'Letzte 12 Monate'], ['all', 'Alles']];
 const shortDate = (ds) => { const d = parseDate(ds); return `${d.getDate()}.${d.getMonth() + 1}.${ds.slice(2, 4)}`; };
 const monthsAdd = (ds, k) => { const d = parseDate(ds.slice(0, 7) + '-01'); d.setMonth(d.getMonth() + k); return fmtDate(d); };
 function stLabel(from, to) {
@@ -17,27 +17,62 @@ function stLabel(from, to) {
     if (from.slice(5) === '01-01' && to.slice(5) === '12-31' && from.slice(0, 4) === to.slice(0, 4)) return from.slice(0, 4);
     return MONTHS_S[+from.slice(5, 7) - 1] + (from.slice(0, 4) !== to.slice(0, 4) ? ' ' + from.slice(0, 4) : '') + ' – ' + MONTHS_S[+to.slice(5, 7) - 1] + ' ' + to.slice(0, 4);
   }
-  return shortDate(from) + ' – ' + shortDate(to);
+  if (from === to) return dateLabel(from);
+  const y = (ds) => (ds.slice(0, 4) !== todayStr().slice(0, 4) ? ' ' + ds.slice(0, 4) : '');
+  if (from.slice(0, 7) === to.slice(0, 7)) return `${+from.slice(8)}. – ${dayShort(to)}${y(to)}`;
+  return dayShort(from) + (from.slice(0, 4) !== to.slice(0, 4) ? y(from) : '') + ' – ' + dayShort(to) + y(to);
 }
-function stRange() {
-  const t = todayStr(); const m = curMonth(); const id = STP.id;
+/* ---------- Zeitraum: überall dieselbe Leiste ( ‹ Dezember 2026 ⌄ › ) ---------- */
+/** P = { id, from, to } → Zeitraum mit Beschriftung */
+function perRange(P) {
+  const t = todayStr(); const m = curMonth(); const id = P.id;
   let from; let to; let label = null;
-  if (id === 'custom') { from = STP.from; to = STP.to; } else if (id === 'm0') { from = m + '-01'; to = lastDay(m); } else if (id === 'm1') { from = monthsAdd(m, -1); to = lastDay(from.slice(0, 7)); } else if (id[0] === 'l') { const n = +id.slice(1); from = monthsAdd(m, 1 - n); to = lastDay(m); label = 'Letzte ' + n + ' Monate'; } else if (id === 'y0') { from = t.slice(0, 4) + '-01-01'; to = t.slice(0, 4) + '-12-31'; } else if (id === 'y1') { const y = +t.slice(0, 4) - 1; from = y + '-01-01'; to = y + '-12-31'; } else {
-    const first = S.tx.reduce((a, x) => (x.date < a ? x.date : a), t);
-    from = first.slice(0, 7) + '-01'; to = lastDay(m); label = 'Alles';
-  }
+  if (id === 'custom') { from = P.from; to = P.to; }
+  else if (id === 'm0') { from = m + '-01'; to = lastDay(m); }
+  else if (id === 'm1') { from = monthsAdd(m, -1); to = lastDay(from.slice(0, 7)); }
+  else if (id[0] === 'w') { from = weekStart(id === 'w1' ? addDays(t, -7) : t); to = addDays(from, 6); }
+  else if (id[0] === 'd') { const n = +id.slice(1); from = addDays(t, 1 - n); to = t; label = 'Letzte ' + n + ' Tage'; }
+  else if (id[0] === 'l') { const n = +id.slice(1); from = monthsAdd(m, 1 - n); to = lastDay(m); label = 'Letzte ' + n + ' Monate'; }
+  else if (id === 'y0' || id === 'y1') { const y = +t.slice(0, 4) - (id === 'y1' ? 1 : 0); from = y + '-01-01'; to = y + '-12-31'; }
+  else { const first = S.tx.reduce((a, x) => (x.date < a ? x.date : a), t); from = first.slice(0, 7) + '-01'; to = lastDay(m); label = 'Alles'; }
   return { from, to, label: label || stLabel(from, to) };
 }
+/** Zeitraum als Schlüssel (für Kategorie-Seiten): Monat und Jahr bleiben Monat und Jahr */
+function perKey(P) {
+  const { from, to } = perRange(P);
+  if (from.slice(8) === '01' && to === lastDay(from.slice(0, 7))) return 'm' + from.slice(0, 7);
+  if (from.slice(5) === '01-01' && to === from.slice(0, 4) + '-12-31') return 'y' + from.slice(0, 4);
+  return 'c' + from + '_' + to;
+}
 /** Mit den Pfeilen blättern – immer um die Länge des Zeitraums */
-function stShift(dir) {
-  const r = stRange(); let from; let to;
+function perShift(P, dir) {
+  const r = perRange(P); let from; let to;
   if (r.from.slice(8) === '01' && r.to === lastDay(r.to.slice(0, 7))) {
     const n = (+r.to.slice(0, 4) * 12 + +r.to.slice(5, 7)) - (+r.from.slice(0, 4) * 12 + +r.from.slice(5, 7)) + 1;
     from = monthsAdd(r.from, dir * n); to = lastDay(monthsAdd(r.to, dir * n).slice(0, 7));
   } else { const n = daysBetween(r.from, r.to) + 1; from = addDays(r.from, dir * n); to = addDays(r.to, dir * n); }
   if (dir > 0 && from > todayStr()) return false;
-  STP.id = 'custom'; STP.from = from; STP.to = to; return true;
+  P.id = 'custom'; P.from = from; P.to = to; return true;
 }
+/** Auf einen festen Zeitraum stellen, z. B. „m2026-12“ */
+function perSet(P, key) {
+  if (key === keyFor('m')) { P.id = 'm0'; return; }
+  const r = rangeOf(key); P.id = 'custom'; P.from = r.from; P.to = r.to;
+}
+function perHTML(P) {
+  const r = perRange(P);
+  return `<div class="st-period">
+    <button type="button" class="icon-btn sm glass" id="per-prev" aria-label="Früher">${svg('back')}</button>
+    <button type="button" class="st-pbtn glass" id="per-btn" aria-label="Zeitraum wählen, gerade ${esc(r.label)}"><span class="ell">${esc(r.label)}</span>${svg('down')}</button>
+    <button type="button" class="icon-btn sm glass" id="per-next" aria-label="Später" ${r.to >= todayStr() ? 'disabled' : ''}>${svg('next')}</button>
+  </div>`;
+}
+function perBind(P, onChange = () => render(false)) {
+  $('#per-prev').onclick = () => { if (perShift(P, -1)) { vibrate(6); onChange(); } };
+  $('#per-next').onclick = () => { if (perShift(P, 1)) { vibrate(6); onChange(); } };
+  $('#per-btn').onclick = () => perSheet(P, onChange);
+}
+const stRange = () => perRange(STP);
 /** Abschnitte fürs Diagramm: Tage, Wochen, Monate oder Jahre – je nach Länge */
 function stBuckets(from, to) {
   const days = daysBetween(from, to) + 1; const out = [];
@@ -84,9 +119,42 @@ function stBilanzHTML(r) {
     <span class="bil-res ${pos ? 'pos' : 'neg'}">${money(res, { sign: pos ? '+' : '-' })}</span>
     <div class="bil-vs">
       <div class="bv"><span class="small">Rein</span><span class="bar"><i style="width:${Math.round(st.income / mx * 100)}%;background:var(--pos)"></i></span><b class="pos">${money(st.income, { sign: '+' })}</b></div>
-      <div class="bv"><span class="small">Raus</span><span class="bar"><i style="width:${Math.round(st.net / mx * 100)}%;background:var(--neg)"></i></span><b class="neg">${money(st.net, { sign: '-' })}</b></div>
+      <div class="bv"><span class="small">Raus</span><span class="bar"><i style="width:${Math.round(st.net / mx * 100)}%;background:var(--neg)"></i></span><b>${money(st.net, { sign: '-' })}</b></div>
       ${st.refund ? `<div class="bv"><span class="small">Zurück</span><span class="bar"><i style="width:${Math.round(st.refund / mx * 100)}%;background:#E0A526"></i></span><b>${money(st.refund, { sign: '+' })}</b></div>` : ''}
     </div></section>`;
+}
+/** Diagramm zum Wischen (Ausgaben ⇄ Einnahmen) und darunter die Kategorien der gezeigten Seite */
+let stSide = 'out';
+function stDonutHTML() {
+  const key = perKey(STP); const r = stRange(); const st = stats(r.from, r.to); const isIn = stSide === 'in'; const other = isIn ? 'out' : 'in';
+  const list = isIn ? st.inList : st.outList.filter((x) => x.gross > 0 || x.refund > 0);
+  const total = isIn ? st.income : st.net; const mx = Math.max(1, ...list.map((x) => Math.max(0, x.net)));
+  return `<div class="stack" id="st-donut"><section class="card glass chart-card">
+    <div class="hc-view no-swipe" id="sd-view" aria-roledescription="Karussell"><div class="hc-track" id="sd-track">${chartPaneHTML(other, key, 0)}${chartPaneHTML(stSide, key, 0)}${chartPaneHTML(other, key, 0)}</div></div>
+    <div class="hc-dots" aria-hidden="true"><i class="${isIn ? '' : 'on'}"></i><i class="${isIn ? 'on' : ''}"></i></div>
+  </section>
+  ${list.length ? `<section class="card glass pad-s">${list.map((x, i) => {
+    const c = x.cat; const share = total > 0 ? Math.round(Math.max(0, x.net) / total * 100) : 0;
+    return `<button type="button" class="row cat-row" data-cat="${c.id}" style="--i:${i}">${catIcon(c, 40)}
+      <span class="grow"><span class="between"><span class="r-title ell">${esc(c.name)}</span><b class="r-amt">${money(x.net)}</b></span>
+      <span class="bar"><i style="width:${Math.round(Math.max(0, x.net) / mx * 100)}%;background:${c.color}"></i></span>
+      <span class="r-sub">${share} %${x.refund ? ` · ${money(x.refund)} zurückbekommen` : ''}</span></span></button>`;
+  }).join('')}</section>` : ''}</div>`;
+}
+function bindStDonut() {
+  const box = $('#st-donut'); if (!box) return; const key = perKey(STP);
+  $$('.hc-donut', box).forEach((el) => { el.onclick = (e) => { const s = e.target.closest('[data-dcat]'); if (s) { vibrate(8); go('kat/' + s.getAttribute('data-dcat') + '/' + key); } }; });
+  $$('.cat-row[data-cat]', box).forEach((b) => b.onclick = () => go('kat/' + b.dataset.cat + '/' + key));
+  bindSwipeCarousel($('#sd-view'), $('#sd-track'), () => {
+    stSide = stSide === 'out' ? 'in' : 'out';
+    const b = $('#st-donut'); if (!b) return;
+    b.outerHTML = stDonutHTML(); bindStDonut(); animateDonuts($('#st-donut'), true);
+  });
+}
+/** Von überall in die Statistik: Zeitraum und Seite (Ausgaben/Einnahmen) mitnehmen */
+function openStat(key, side) {
+  perSet(STP, key); stTopic = 'ueber'; stPick = -1; if (side) stSide = side;
+  tabTo('statistik');
 }
 /** Kontostand Tag für Tag: rückwärts von heute gerechnet (alles nach dem Tag wieder abziehen) */
 function stEffects() {
@@ -165,7 +233,7 @@ function stChartHTML(D) {
   return `${body}
     <div class="st-leg">${pick >= 0 ? `<div class="st-leg-h small b">${esc(bs[pick].long)}</div>` : ''}${ser.map((s, j) => {
     const v = pick >= 0 ? vals[j][pick] : D.tot[j];
-    return `<div class="st-li"><i style="background:${s.color}"></i><span class="grow ell">${esc(s.name)}</span><span class="small">${pick >= 0 ? '' : D.cnt[j] + '×'}</span><b class="${s.isIn ? 'pos' : 'neg'}">${money(v, { sign: s.isIn ? '+' : '-' })}</b></div>`;
+    return `<div class="st-li"><i style="background:${s.color}"></i><span class="grow ell">${esc(s.name)}</span><span class="small">${pick >= 0 ? '' : D.cnt[j] + '×'}</span><b class="${s.isIn ? 'pos' : ''}">${money(v, { sign: s.isIn ? '+' : '-' })}</b></div>`;
   }).join('')}</div>`;
 }
 /** Kategorien: ohne Auswahl die zwei größten Ausgaben im Zeitraum */
@@ -192,7 +260,7 @@ function stCompareHTML(D) {
     .sort((a, b) => b.date.localeCompare(a.date) || (b.ts || 0) - (a.ts || 0));
   return `<section class="card glass pad-s"><h2 class="h2">Gegenübergestellt</h2>
     ${cats.map((s, i) => { const j = D.ser.indexOf(s); const v = D.tot[j]; return `<button type="button" class="row cat-row" data-cat="${s.id}" style="--i:${i}">${catIcon(s.cat, 40)}
-      <span class="grow"><span class="between"><span class="r-title ell">${esc(s.name)}</span><b class="${s.isIn ? 'pos' : 'neg'}">${money(v, { sign: s.isIn ? '+' : '-' })}</b></span>
+      <span class="grow"><span class="between"><span class="r-title ell">${esc(s.name)}</span><b class="${s.isIn ? 'pos' : ''}">${money(v, { sign: s.isIn ? '+' : '-' })}</b></span>
       <span class="bar"><i style="width:${Math.round(Math.abs(v) / mx * 100)}%;background:${s.color}"></i></span>
       <span class="r-sub">${D.cnt[j]}× · Ø ${money(Math.round(v / months))} im Monat${D.cnt[j] ? ' · Ø ' + money(Math.round(v / D.cnt[j])) + ' pro Mal' : ''}</span></span></button>`; }).join('')}
   </section>
@@ -207,16 +275,7 @@ VIEWS.statistik = {
     const r = stRange(); const T = stTopic;
     let body = '';
     if (T === 'ueber') {
-      const st = stats(r.from, r.to);
-      const rows = st.inList.map((x) => ({ cat: x.cat, v: x.net, isIn: true })).concat(st.outList.filter((x) => x.net > 0).map((x) => ({ cat: x.cat, v: x.net, refund: x.refund }))).sort((a, b) => b.v - a.v);
-      const mr = Math.max(1, ...rows.map((x) => x.v));
-      body = `${stBilanzHTML(r)}
-      <section class="card glass pad-s"><h2 class="h2">So kam es zustande</h2>
-        ${rows.length ? rows.map((x, i) => `<button type="button" class="row cat-row" data-cat="${x.cat.id}" style="--i:${i}">${catIcon(x.cat, 40)}
-          <span class="grow"><span class="between"><span class="r-title ell">${esc(x.cat.name)}</span><b class="${x.isIn ? 'pos' : 'neg'}">${money(x.v, { sign: x.isIn ? '+' : '-' })}</b></span>
-          <span class="bar"><i style="width:${Math.round(x.v / mr * 100)}%;background:${x.isIn ? 'var(--pos)' : 'var(--neg)'}"></i></span>
-          <span class="r-sub">${x.isIn ? 'Einnahme' : 'Ausgabe'}${x.refund ? ' · ' + money(x.refund) + ' zurück' : ''}</span></span></button>`).join('') : emptyHTML('chart', 'In diesem Zeitraum gibt es nichts.')}
-      </section>`;
+      body = `${stBilanzHTML(r)}${stDonutHTML()}${wrapEntryHTML(r.to.slice(0, 4) > todayStr().slice(0, 4) ? todayStr().slice(0, 4) : r.to.slice(0, 4))}`;
     } else if (T === 'stand') {
       body = stBalHTML(r);
     } else {
@@ -230,21 +289,14 @@ VIEWS.statistik = {
       ${kat ? stCompareHTML(D) : ''}`;
     }
     return `<div class="page">
-      <header class="hero st-hero"><div class="grow"><h1>Statistik</h1></div><div class="hero-actions">${eyeBtnHTML()}</div></header>
+      <header class="hero"><h1 class="grow">Statistik</h1><div class="hero-actions">${eyeBtnHTML()}</div></header>
       <div class="st-topics">${segHTML(ST_TOPICS, T, 'data-stt', 'aria-label="Worum geht es?"')}</div>
-      <div class="st-period">
-        <button type="button" class="icon-btn sm" id="st-prev" aria-label="Früher">${svg('back')}</button>
-        <button type="button" class="st-pbtn glass" id="st-period">${svg('calendar')}<span class="ell">${esc(r.label)}</span>${svg('down')}</button>
-        <button type="button" class="icon-btn sm" id="st-next" aria-label="Später" ${r.to >= todayStr() ? 'disabled' : ''}>${svg('next')}</button>
-      </div>
-      <div class="st-body" id="st-body">${body}</div>
+      ${perHTML(STP)}
+      <div class="st-body stack" id="st-body">${body}</div>
     </div>`;
   },
   mount() {
-    const rr = () => { stPick = -1; render(false); };
-    $('#st-prev').onclick = () => { if (stShift(-1)) { vibrate(6); rr(); } };
-    $('#st-next').onclick = () => { if (stShift(1)) { vibrate(6); rr(); } };
-    $('#st-period').onclick = () => stPeriodSheet();
+    perBind(STP, () => { stPick = -1; render(false); });
     $$('[data-stt]').forEach((b) => b.onclick = () => {
       if (b.dataset.stt === stTopic) return;
       segMove(b); vibrate(6); stTopic = b.dataset.stt; stPick = -1;
@@ -259,8 +311,9 @@ VIEWS.statistik = {
       vibrate(6); stPick = -1;
       const c0 = $('.st-chips'); const sc = c0 ? c0.scrollLeft : 0; render(false); const c = $('.st-chips'); if (c) c.scrollLeft = sc;
     });
-    const r = stRange(); const kk = r.from.slice(0, 7) === r.to.slice(0, 7) ? 'm' + r.from.slice(0, 7) : 'y' + r.to.slice(0, 4);
-    $$('.cat-row[data-cat]').forEach((b) => b.onclick = () => go('kat/' + b.dataset.cat + '/' + kk));
+    $$('.cat-row[data-cat]').forEach((b) => b.onclick = () => go('kat/' + b.dataset.cat + '/' + perKey(STP)));
+    $$('[data-wrap]').forEach((b) => b.onclick = () => go('wrapped/' + b.dataset.wrap));
+    bindStDonut();
     bindStChart(); bindStBal(); bindTxRows($('#view'));
   }
 };
@@ -290,19 +343,21 @@ function bindStBal() {
   const end = () => { on = false; };
   c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
 }
-function stPeriodSheet() {
-  const r = stRange();
+function perSheet(P, onChange) {
+  const r = perRange(P); let custom = P.id === 'custom';
   openSheet(`<h2>Zeitraum</h2>
-    <div class="st-pres">${ST_PRESETS.map(([id, l]) => `<button type="button" class="chip${STP.id === id ? ' on' : ''}" data-pre="${id}">${STP.id === id ? svg('check') : ''}${l}</button>`).join('')}</div>
+    <div class="st-pres">${ST_PRESETS.map(([id, l]) => `<button type="button" class="chip${P.id === id ? ' on' : ''}" data-pre="${id}">${l}</button>`).join('')}</div>
     <div class="label">Eigener Zeitraum</div>
     <div class="st-custom"><label class="field glass"><span class="small">Von</span><input type="date" id="st-from" value="${r.from}"></label><label class="field glass"><span class="small">Bis</span><input type="date" id="st-to" value="${r.to}"></label></div>
-    <button type="button" class="btn" id="st-ok">${svg('check')}Übernehmen</button>`, (el) => {
-    $$('[data-pre]', el).forEach((b) => b.onclick = () => { STP.id = b.dataset.pre; stPick = -1; vibrate(8); closeSheet(); setTimeout(() => render(false), 120); });
+    <button type="button" class="btn" id="st-ok"${custom ? '' : ' hidden'}>${svg('check')}Übernehmen</button>`, (el) => {
+    $$('[data-pre]', el).forEach((b) => b.onclick = () => { P.id = b.dataset.pre; vibrate(8); closeSheet(); setTimeout(onChange, 120); });
+    // „Übernehmen“ erst zeigen, wenn man selbst Tage wählt – die Vorschläge gelten sofort
+    ['#st-from', '#st-to'].forEach((q) => $(q, el).addEventListener('input', () => { if (!custom) { custom = true; $('#st-ok', el).hidden = false; } }));
     $('#st-ok', el).onclick = () => {
       let f = $('#st-from', el).value; let t = $('#st-to', el).value;
       if (!f || !t) { toast('Bitte beide Tage wählen'); return; }
       if (f > t) [f, t] = [t, f];
-      STP.id = 'custom'; STP.from = f; STP.to = t; stPick = -1; closeSheet(); setTimeout(() => render(false), 120);
+      P.id = 'custom'; P.from = f; P.to = t; closeSheet(); setTimeout(onChange, 120);
     };
   });
 }

@@ -36,10 +36,10 @@ function balanceCardHTML() {
     <div class="bal-split">${['online', 'bar'].map((a) => { const v = balanceOf(a); const unset = a === 'online' && S.settings.startBalance == null; return `<div class="bal-part" ${unset ? '' : `data-acct="${a}" role="button" tabindex="0" aria-label="${a === 'bar' ? 'Bar' : 'Konto'} ansehen"`}>
       <span class="bp-ic">${svg(a === 'bar' ? 'banknote' : 'bank')}</span>
       <span class="bp-txt"><span class="small">${a === 'bar' ? 'Bar' : 'Konto'}</span>${unset ? `<button type="button" class="link bp-set" data-setbal="${a}">Einrichten</button>` : `<span class="b${v < 0 ? ' neg' : ''}">${money(v || 0, { force: true })}</span>`}</span></div>`; }).join('')}</div>
-    <div class="bal-row">
-      <button type="button" class="mini pos" data-go="details/${keyFor('m')}~in" aria-label="Einnahmen diesen Monat">${svg('arrowIn')}${money(st.income, { sign: '+' })}</button>
-      <button type="button" class="mini neg" data-go="details/${keyFor('m')}" aria-label="Ausgaben diesen Monat">${svg('arrowOut')}${money(st.net, { sign: '-' })}</button>
-      <button type="button" class="mini strong ${res >= 0 ? 'pos' : 'neg'}" data-go="details/${keyFor('m')}~sum" aria-label="Monatsbilanz">${res >= 0 ? 'Plus' : 'Minus'} ${money(res, { sign: res >= 0 ? '+' : '-' })}</button>
+    <div class="bal-month">
+      <button type="button" data-stat="in" aria-label="Einnahmen diesen Monat"><span class="small">Rein</span><b class="pos">${money(st.income, { sign: '+' })}</b></button>
+      <button type="button" data-stat="out" aria-label="Ausgaben diesen Monat"><span class="small">Raus</span><b>${money(st.net, { sign: '-' })}</b></button>
+      <button type="button" data-stat="" aria-label="Bilanz diesen Monat"><span class="small">${res >= 0 ? 'Übrig' : 'Minus'}</span><b class="${res >= 0 ? 'pos' : 'neg'}">${money(res, { sign: res >= 0 ? '+' : '-' })}</b></button>
     </div>
   </section>`;
 }
@@ -75,20 +75,19 @@ function bindHomeChart() {
     segMove(b); homePeriod = b.dataset.hp;
     setTimeout(() => {
       swapHomeChart(true);
-      if (homeSort !== 'new') { $('#home-tx').innerHTML = homeTxHTML(); bindTxRows($('#home-tx')); }
     }, 160);
   });
-  // Mitte → groß ansehen, ein Stück oder Symbol → Buchungen dieser Kategorie im Zeitraum
+  // Mitte → Statistik, ein Stück oder Symbol → Buchungen dieser Kategorie im Zeitraum
   $$('#chart-card .hc-donut').forEach((el) => {
     const kind = el.closest('.hc-pane').dataset.kind;
-    const open = () => go('details/' + keyFor(homePeriod) + (kind === 'in' ? '~in' : ''));
+    const open = () => openStat(keyFor(homePeriod), kind);
     el.onclick = (e) => { const s = e.target.closest('[data-dcat]'); if (s) { vibrate(8); go('kat/' + s.getAttribute('data-dcat') + '/' + keyFor(homePeriod)); } else open(); };
     el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
   });
   $$('#chart-card .leg[data-cat]').forEach((b) => b.onclick = () => go('kat/' + b.dataset.cat + '/' + keyFor(homePeriod)));
   bindSwipeCarousel($('#hc-view'), $('#hc-track'), () => { homeSlide = homeSlide === 'out' ? 'in' : 'out'; swapHomeChart(false); });
 }
-/** Im Diagramm wischen: endlos Ausgaben ⇄ Einnahmen (Startseite und Auswertung) */
+/** Im Diagramm wischen: endlos Ausgaben ⇄ Einnahmen (Startseite und Statistik) */
 function bindSwipeCarousel(view, track, onCommit) {
   if (!view || !track) return;
   let d = null;
@@ -122,17 +121,10 @@ function bindSwipeCarousel(view, track, onCommit) {
   view.addEventListener('pointerup', end, { passive: true });
   view.addEventListener('pointercancel', end, { passive: true });
 }
-/** Letzte Buchungen – oder die größten Ausgaben/Einnahmen im gewählten Zeitraum */
-let homeSort = 'new';
+/** Die drei letzten Buchungen */
 function homeTxHTML() {
-  let list;
-  if (homeSort === 'new') list = S.tx.slice().sort((a, b) => b.date.localeCompare(a.date) || (b.ts || 0) - (a.ts || 0) || b.id.localeCompare(a.id));
-  else {
-    const r = rangeOf(keyFor(homePeriod));
-    list = S.tx.filter((t) => t.kind === homeSort && t.date >= r.from && t.date <= r.to).sort((a, b) => b.amount - a.amount);
-  }
-  list = list.slice(0, 3);
-  return list.length ? list.map((t, i) => txRow(t, i)).join('') : emptyHTML('list', homeSort === 'new' ? 'Noch keine Buchungen.<br>Tippe unten auf ＋' : 'In diesem Zeitraum nichts.');
+  const list = S.tx.slice().sort((a, b) => b.date.localeCompare(a.date) || (b.ts || 0) - (a.ts || 0) || b.id.localeCompare(a.id)).slice(0, 3);
+  return list.length ? list.map((t, i) => txRow(t, i)).join('') : emptyHTML('list', 'Noch keine Buchungen.<br>Tippe unten auf ＋');
 }
 function goalRowHTML(g, i) {
   const p = g.target ? clamp(Math.round(g.saved / g.target * 100), 0, 100) : 0;
@@ -167,14 +159,13 @@ VIEWS.start = {
       ${upcoming.length ? `<section class="card glass pad-s">
         <h2 class="h2">Als Nächstes <button type="button" class="link" id="to-plans">Geplant ${svg('next')}</button></h2>
         ${upcoming.map((p, i) => planRowHTML(p, i, true)).join('')}</section>` : ''}
+      <section class="card glass pad-s">
+        <h2 class="h2">Zuletzt <button type="button" class="link" id="to-tx">Alle Buchungen ${svg('next')}</button></h2>
+        ${homeTxHTML()}
+      </section>
       ${S.goals.length ? `<section class="card glass pad-s">
         <h2 class="h2">Sparziele <button type="button" class="link" id="to-goals">Alle ${svg('next')}</button></h2>
         ${S.goals.slice(0, 2).map((g, i) => goalRowHTML(g, i)).join('')}</section>` : ''}
-      <section class="card glass pad-s">
-        <h2 class="h2">Buchungen <button type="button" class="link" id="to-tx">Alle ${svg('next')}</button></h2>
-        ${segHTML([['new', 'Neueste'], ['out', 'Top Ausgaben'], ['in', 'Top Einnahmen']], homeSort, 'data-hs', 'aria-label="Sortierung"')}
-        <div id="home-tx" style="margin-top:6px">${homeTxHTML()}</div>
-      </section>
     </div>`;
   },
   mount() {
@@ -184,7 +175,7 @@ VIEWS.start = {
       let lpT = 0; let lpFired = false; let lpX = 0; let lpY = 0;
       const lpClear = () => { clearTimeout(lpT); bal.classList.remove('pressing'); };
       bal.addEventListener('pointerdown', (e) => {
-        lpFired = false; if (e.target.closest('[data-go], [data-acct], [data-setbal]')) return;
+        lpFired = false; if (e.target.closest('[data-stat], [data-acct], [data-setbal]')) return;
         lpX = e.clientX; lpY = e.clientY; bal.classList.add('pressing');
         lpT = setTimeout(() => { lpFired = true; bal.classList.remove('pressing'); vibrate(25); availSheet(); }, 480);
       });
@@ -193,8 +184,8 @@ VIEWS.start = {
       bal.addEventListener('contextmenu', (e) => e.preventDefault());
       bal.onclick = (e) => {
         if (lpFired) { lpFired = false; return; }
-        const g = e.target.closest('[data-go], [data-acct]');
-        if (g) { vibrate(6); go(g.dataset.go || 'konto/' + g.dataset.acct); return; }
+        const g = e.target.closest('[data-stat], [data-acct]');
+        if (g) { vibrate(6); if (g.dataset.acct) go('konto/' + g.dataset.acct); else openStat(keyFor('m'), g.dataset.stat || undefined); return; }
         if (e.target.closest('[data-setbal]')) return;
         vibrate(6); go('buchungen');
       };
@@ -205,14 +196,9 @@ VIEWS.start = {
     $('#to-settings').onclick = () => go('einstellungen');
     $('#to-tx').onclick = () => go('buchungen');
     if ($('#to-plans')) $('#to-plans').onclick = () => tabTo('geplant');
-    if ($('#to-goals')) $('#to-goals').onclick = () => { goalsJump = true; tabTo('auswertung'); };
+    if ($('#to-goals')) $('#to-goals').onclick = () => { goalsJump = true; tabTo('budget'); };
     if ($('#backup-hint')) $('#backup-hint').onclick = () => exportBackup();
     if ($('#demo-clear')) $('#demo-clear').onclick = () => clearDemo();
-    $$('[data-hs]').forEach((b) => b.onclick = () => {
-      if (b.dataset.hs === homeSort) return;
-      segMove(b); homeSort = b.dataset.hs;
-      setTimeout(() => { const c = $('#home-tx'); c.innerHTML = homeTxHTML(); c.classList.remove('swap'); void c.offsetWidth; c.classList.add('swap'); bindTxRows(c); }, 120);
-    });
     $$('[data-goal]').forEach((b) => b.onclick = () => goalSheet(b.dataset.goal));
     bindHomeChart();
     bindPlanRows();
@@ -249,33 +235,29 @@ function revealAll() {
 }
 function hideAll() { revealed = false; manualHide = true; render(false); }
 
-/** Chips für „Tage“: letzte 3, 7, 14, 21 oder 30 Tage */
-const DAY_CHOICES = [3, 7, 14, 21, 30];
-const daysChipsHTML = (key, attr) => (key[0] === 'd' ? `<div class="chips days-chips" role="group" aria-label="Anzahl Tage">${DAY_CHOICES.map((n) => `<button type="button" class="chip${daysOf(key).n === n ? ' on' : ''}" ${attr}="${n}">${n} Tage</button>`).join('')}</div>` : '');
-
 /* ================= Konto / Bar ================= */
-let kKey = null;
-/** Buchungen nach Tagen gruppiert; Umbuchungen zählen je nach Konto rein oder raus */
+const KP = { id: 'm0', from: null, to: null }; // Zeitraum der Konto-Seite
+/** Buchungen nach Tagen: eine Karte, die Tage sind Zwischenüberschriften. Umbuchungen zählen je nach Konto rein oder raus. */
 function dayGroupsHTML(list, acct) {
   const sign = (t) => (t.kind === 'transfer' ? (acct ? (acctOf(t) === acct ? -1 : 1) : 0) : t.kind === 'out' ? -1 : 1);
   const groups = [];
   list.forEach((t) => { const g = groups[groups.length - 1]; if (g && g.date === t.date) g.items.push(t); else groups.push({ date: t.date, items: [t] }); });
   let i = 0;
-  return groups.map((g) => {
+  return `<section class="card glass pad-s day-list">${groups.map((g) => {
     const net = g.items.reduce((s, t) => s + sign(t) * t.amount, 0);
-    return `<section class="card glass pad-s day-card"><h2 class="h2 day-h">${dateLabel(g.date)}<span class="small b ${net >= 0 ? 'pos' : 'neg'}">${money(net, { sign: net >= 0 ? '+' : '-' })}</span></h2>${g.items.map((t) => txRow(t, i++)).join('')}</section>`;
-  }).join('');
+    return `<h2 class="day-h"><span>${dateLabel(g.date)}</span>${g.items.length > 1 ? `<span>${money(net, { sign: net >= 0 ? '+' : '-' })}</span>` : ''}</h2>${g.items.map((t) => txRow(t, i++, false)).join('')}`;
+  }).join('')}</section>`;
 }
 VIEWS.konto = {
   nav: null,
-  init() { kKey = keyFor('m'); },
+  init() { KP.id = 'm0'; },
   html(arg) {
-    const acct = arg === 'bar' ? 'bar' : 'online'; const r = rangeOf(kKey);
+    const acct = arg === 'bar' ? 'bar' : 'online'; const r = perRange(KP);
     const mine = (t) => acctOf(t) === acct || (t.kind === 'transfer' && (t.to || 'bar') === acct);
     const list = S.tx.filter((t) => t.date >= r.from && t.date <= r.to && mine(t)).sort((a, b) => b.date.localeCompare(a.date) || (b.ts || 0) - (a.ts || 0));
     let inn = 0; let out = 0;
     list.forEach((t) => { if (t.kind === 'transfer') { if (acctOf(t) === acct) out += t.amount; else inn += t.amount; } else if (t.kind === 'out') out += t.amount; else inn += t.amount; });
-    const bal = balanceOf(acct); const isCur = isLatest(kKey);
+    const bal = balanceOf(acct);
     return `<div class="page">
       <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><span class="grow"></span>${eyeBtnHTML()}</div>
       <section class="card glass kat-hero" style="--c:var(--accent)">
@@ -283,73 +265,25 @@ VIEWS.konto = {
         <h1>${acct === 'bar' ? 'Bar' : 'Konto'}</h1>
         <div class="small">Stand jetzt</div>
         <div class="kat-total">${bal === null ? '–' : money(bal, { force: true })}</div>
-        <div class="stat3 inner two"><div><span class="small">Rein</span><span class="b pos">${money(inn, { sign: '+' })}</span></div><div><span class="small">Raus</span><span class="b neg">${money(out, { sign: '-' })}</span></div></div>
+        <div class="stat3 inner two"><div><span class="small">Rein</span><span class="b pos">${money(inn, { sign: '+' })}</span></div><div><span class="small">Raus</span><span class="b">${money(out, { sign: '-' })}</span></div></div>
       </section>
-      ${segHTML([['d', 'Tage'], ['w', 'Woche'], ['m', 'Monat'], ['y', 'Jahr']], kKey[0], 'data-kp', 'aria-label="Zeitraum"')}
-      ${daysChipsHTML(kKey, 'data-kn')}
-      <div class="month-nav">
-        <button type="button" class="icon-btn sm" id="k-prev" aria-label="Zurück">${svg('back')}</button>
-        <span class="b">${r.label || r.name}</span>
-        <button type="button" class="icon-btn sm" id="k-next" aria-label="Weiter" ${isCur ? 'disabled' : ''}>${svg('next')}</button>
-      </div>
+      ${perHTML(KP)}
       <div class="stack">${list.length ? dayGroupsHTML(list, acct) : `<section class="card glass">${emptyHTML(acct === 'bar' ? 'banknote' : 'bank', 'In diesem Zeitraum nichts ' + (acct === 'bar' ? 'bar bezahlt.' : 'über das Konto.'))}</section>`}</div>
       <button type="button" class="btn ghost" id="k-fix">${svg('edit')}Stand korrigieren</button>
     </div>`;
   },
   mount() {
     $('#back').onclick = () => goBack();
-    $('#k-prev').onclick = () => { kKey = shiftKey(kKey, -1); render(false); };
-    $('#k-next').onclick = () => { if (!isLatest(kKey)) { kKey = shiftKey(kKey, 1); render(false); } };
-    $$('[data-kn]').forEach((b) => b.onclick = () => { lastDaysN = +b.dataset.kn; kKey = daysKey(kKey, lastDaysN); render(false); });
-    $$('[data-kp]').forEach((b) => b.onclick = () => { if (b.dataset.kp === kKey[0]) return; segMove(b); setTimeout(() => { kKey = keyFor(b.dataset.kp); render(false); }, 150); });
+    perBind(KP);
     $('#k-fix').onclick = () => balanceSheet();
     bindTxRows($('#view'));
   }
 };
-/* ================= Monatsbilanz (Plus/Minus verrechnet) ================= */
-VIEWS.bilanz = {
-  nav: null,
-  html(arg) {
-    const key = arg || keyFor('m'); const r = rangeOf(key); const st = stats(r.from, r.to);
-    const res = st.income - st.net; const isCur = isLatest(key);
-    const outs = st.outList.filter((x) => x.gross > 0 || x.refund > 0);
-    const row = (label, v, cls, sign) => `<div class="bil-row"><span>${label}</span><span class="b ${cls}">${money(v, { sign })}</span></div>`;
-    return `<div class="page">
-      <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><h1 class="center">Bilanz</h1>${eyeBtnHTML()}</div>
-      <div class="month-nav">
-        <button type="button" class="icon-btn sm" id="bl-prev" aria-label="Voriger Monat">${svg('back')}</button>
-        <span class="b">${r.label || r.name}</span>
-        <button type="button" class="icon-btn sm" id="bl-next" aria-label="Nächster Monat" ${isCur ? 'disabled' : ''}>${svg('next')}</button>
-      </div>
-      <section class="card glass bil-hero"><span class="small">${res >= 0 ? 'Plus' : 'Minus'}</span><span class="bil-res ${res >= 0 ? 'pos' : 'neg'}">${money(res, { sign: res >= 0 ? '+' : '-' })}</span></section>
-      <section class="card glass pad-s bil-calc">
-        ${row('Einnahmen', st.income, 'pos', '+')}
-        ${row('Ausgaben', st.gross, 'neg', '-')}
-        ${st.refund ? row('Zurückbekommen', st.refund, 'pos', '+') : ''}
-        <div class="bil-row total"><span>${res >= 0 ? 'Plus' : 'Minus'}</span><span class="b ${res >= 0 ? 'pos' : 'neg'}">${money(res, { sign: res >= 0 ? '+' : '-' })}</span></div>
-      </section>
-      <section class="card glass pad-s"><h2 class="h2">Einnahmen <span class="small b pos">${money(st.income, { sign: '+' })}</span></h2>
-        ${st.inList.length ? st.inList.map((x, i) => `<button type="button" class="row cat-row" data-bcat="${x.cat.id}" style="--i:${i}">${catIcon(x.cat, 40)}<span class="grow"><span class="r-title ell">${esc(x.cat.name)}</span></span><span class="b pos">${money(x.net, { sign: '+' })}</span></button>`).join('') : emptyHTML('coins', 'Keine Einnahmen in diesem Monat.')}
-      </section>
-      <section class="card glass pad-s"><h2 class="h2">Ausgaben <span class="small b neg">${money(st.net, { sign: '-' })}</span></h2>
-        ${outs.length ? outs.map((x, i) => `<button type="button" class="row cat-row" data-bcat="${x.cat.id}" style="--i:${i}">${catIcon(x.cat, 40)}<span class="grow"><span class="r-title ell">${esc(x.cat.name)}</span>${x.refund ? `<span class="r-sub">${money(x.gross)} bezahlt · ${money(x.refund)} zurück</span>` : ''}</span><span class="b neg">${money(x.net, { sign: '-' })}</span></button>`).join('') : emptyHTML('cart', 'Keine Ausgaben in diesem Monat.')}
-      </section>
-    </div>`;
-  },
-  mount(arg) {
-    const key = arg || keyFor('m');
-    $('#back').onclick = () => goBack();
-    $('#bl-prev').onclick = () => replaceTo('bilanz/' + shiftKey(key, -1));
-    $('#bl-next').onclick = () => { if (!isLatest(key)) replaceTo('bilanz/' + shiftKey(key, 1)); };
-    $$('[data-bcat]').forEach((b) => b.onclick = () => go('kat/' + b.dataset.bcat + '/' + key));
-  }
-};
-
 /* ================= Buchungen ================= */
-let bKey = keyFor('m'); let bFilter = 'all'; let bQuery = ''; let bSort = 'new';
+const BP = { id: 'm0', from: null, to: null }; let bFilter = 'all'; let bQuery = ''; let bSort = 'new';
 const SORT_L = { new: 'Neueste', big: 'Größte', small: 'Kleinste' };
 function txListHTML() {
-  const q = bQuery.trim().toLowerCase(); const r = rangeOf(bKey);
+  const q = bQuery.trim().toLowerCase(); const r = perRange(BP);
   const list = S.tx.filter((t) => t.date >= r.from && t.date <= r.to && (bFilter === 'all' || t.kind === bFilter))
     .filter((t) => !q || [t.title, t.payee, catById(t.cat).name, centsToInput(t.amount)].join(' ').toLowerCase().includes(q));
   if (!list.length) return `<section class="card glass">${emptyHTML('search', q ? 'Nichts gefunden.' : 'Keine Buchungen in diesem Zeitraum.')}</section>`;
@@ -358,36 +292,22 @@ function txListHTML() {
     return `<section class="card glass pad-s">${list.map((t, i) => txRow(t, i)).join('')}</section>`;
   }
   list.sort((a, b) => b.date.localeCompare(a.date) || (b.ts || 0) - (a.ts || 0) || b.id.localeCompare(a.id));
-  const groups = [];
-  list.forEach((t) => { const g = groups[groups.length - 1]; if (g && g.date === t.date) g.items.push(t); else groups.push({ date: t.date, items: [t] }); });
-  let i = 0;
-  return groups.map((g) => {
-    const net = g.items.reduce((s, t) => s + (t.kind === 'transfer' ? 0 : t.kind === 'out' ? -t.amount : t.amount), 0);
-    return `<section class="card glass pad-s day-card"><h2 class="h2 day-h">${dateLabel(g.date)}<span class="small b ${net >= 0 ? 'pos' : 'neg'}">${money(net, { sign: net >= 0 ? '+' : '-' })}</span></h2>${g.items.map((t) => txRow(t, i++)).join('')}</section>`;
-  }).join('');
+  return dayGroupsHTML(list);
 }
 function refreshTxList() { const c = $('#tx-list'); c.innerHTML = txListHTML(); c.classList.remove('swap'); void c.offsetWidth; c.classList.add('swap'); bindTxRows(c); }
+/** Einnahmen · Ausgaben · Zurück: zeigt die Summen und filtert beim Antippen */
+function bFilterHTML(st) {
+  const f = (k, label, v, sign, cls) => `<button type="button" class="bf${bFilter === k ? ' on' : ''}" data-bf="${k}" aria-pressed="${bFilter === k}"><span class="small">${label}</span><b class="${cls}">${money(v, { sign })}</b></button>`;
+  return f('in', 'Einnahmen', st.income, '+', 'pos') + f('out', 'Ausgaben', st.gross, '-', '') + f('refund', 'Zurück', st.refund, '+', 'pos');
+}
 VIEWS.buchungen = {
   nav: null,
   html() {
-    const r = rangeOf(bKey); const st = stats(r.from, r.to);
-    const isCur = isLatest(bKey);
+    const r = perRange(BP); const st = stats(r.from, r.to);
     return `<div class="page">
-      <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><h1 class="center">Buchungen</h1>${eyeBtnHTML()}<button type="button" class="icon-btn glass" id="b-gs" aria-label="Gutscheine">${svg('gift')}</button><button type="button" class="icon-btn glass" id="b-import" aria-label="Kontoauszug importieren">${svg('upload')}</button></div>
-      ${S.vouchers.some((v) => gsLeft(v) > 0) ? (() => { const n = S.vouchers.filter((v) => gsLeft(v) > 0).length; return `<button type="button" class="card glass row gv-link" id="b-gs2">${catIcon({ color: '#E0A526', icon: 'gift' }, 42)}<span class="grow"><span class="r-title">${n === 1 ? '1 Gutschein' : n + ' Gutscheine'}</span><span class="r-sub">${gsOn() ? 'Im Kontostand enthalten' : 'Nicht im Kontostand'}</span></span><b>${money(gsTotal(), { force: true })}</b>${svg('next')}</button>`; })() : ''}
-      ${segHTML([['d', 'Tage'], ['w', 'Woche'], ['m', 'Monat'], ['y', 'Jahr']], bKey[0], 'data-bp', 'aria-label="Zeitraum"')}
-      ${daysChipsHTML(bKey, 'data-bn')}
-      <div class="month-nav">
-        <button type="button" class="icon-btn sm" id="b-prev" aria-label="Zurück">${svg('back')}</button>
-        <span class="b">${r.label || r.name}</span>
-        <button type="button" class="icon-btn sm" id="b-next" aria-label="Weiter" ${isCur ? 'disabled' : ''}>${svg('next')}</button>
-      </div>
-      <section class="card glass stat3">
-        <div><span class="small">Einnahmen</span><span class="pos b">${money(st.income, { sign: '+' })}</span></div>
-        <div><span class="small">Ausgaben</span><span class="neg b">${money(st.gross, { sign: '-' })}</span></div>
-        <div><span class="small">Zurück</span><span class="pos b">${money(st.refund, { sign: '+' })}</span></div>
-      </section>
-      ${segHTML([['all', 'Alle'], ['out', 'Ausgaben'], ['in', 'Einnahmen'], ['refund', 'Zurück']], bFilter, 'data-bf', 'aria-label="Filter"')}
+      <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><h1 class="center">Buchungen</h1><button type="button" class="icon-btn glass" id="b-gs" aria-label="Gutscheine">${svg('gift')}</button>${eyeBtnHTML()}</div>
+      ${perHTML(BP)}
+      <section class="card glass bf-row${bFilter === 'all' ? '' : ' active'}" id="b-filter" role="group" aria-label="Antippen zum Filtern">${bFilterHTML(st)}</section>
       <div class="sort-row">
         <label class="field glass search"><span class="sr">Suchen</span>${svg('search')}<input id="b-q" type="search" placeholder="Suchen …" value="${esc(bQuery)}" autocomplete="off"></label>
         <button type="button" class="sort-btn glass" id="b-sort" aria-label="Sortierung ändern">${svg('sort')}<span>${SORT_L[bSort]}</span></button>
@@ -398,14 +318,15 @@ VIEWS.buchungen = {
   },
   mount() {
     $('#b-legend').onclick = () => badgeLegendSheet();
-    $('#b-gs').onclick = () => go('gutscheine'); if ($('#b-gs2')) $('#b-gs2').onclick = () => go('gutscheine');
+    $('#b-gs').onclick = () => go('gutscheine');
     $('#back').onclick = () => goBack();
-    $('#b-prev').onclick = () => { bKey = shiftKey(bKey, -1); render(false); };
-    $('#b-next').onclick = () => { if (!isLatest(bKey)) { bKey = shiftKey(bKey, 1); render(false); } };
-    $$('[data-bn]').forEach((b) => b.onclick = () => { lastDaysN = +b.dataset.bn; bKey = daysKey(bKey, lastDaysN); render(false); });
-    $('#b-import').onclick = () => go('import');
-    $$('[data-bp]').forEach((b) => b.onclick = () => { if (b.dataset.bp === bKey[0]) return; segMove(b); setTimeout(() => { bKey = keyFor(b.dataset.bp); render(false); }, 160); });
-    $$('[data-bf]').forEach((b) => b.onclick = () => { segMove(b); bFilter = b.dataset.bf; setTimeout(refreshTxList, 120); });
+    perBind(BP);
+    $$('[data-bf]').forEach((b) => b.onclick = () => {
+      bFilter = bFilter === b.dataset.bf ? 'all' : b.dataset.bf; vibrate(6);
+      $('#b-filter').classList.toggle('active', bFilter !== 'all');
+      $$('[data-bf]').forEach((x) => { const on = x.dataset.bf === bFilter; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+      refreshTxList();
+    });
     $('#b-sort').onclick = () => {
       bSort = { new: 'big', big: 'small', small: 'new' }[bSort];
       $('#b-sort span').textContent = SORT_L[bSort];
@@ -413,98 +334,6 @@ VIEWS.buchungen = {
     };
     $('#b-q').addEventListener('input', (e) => { bQuery = e.target.value; $('#tx-list').innerHTML = txListHTML(); bindTxRows($('#tx-list')); });
     bindTxRows($('#view'));
-  }
-};
-
-/* ================= Details (großes Diagramm) ================= */
-/** Bilanz: Plus oder Minus – und wie es zustande kam */
-function sumHTML(key, r, st) {
-  const res = st.income - st.net; const pos = res >= 0; const mx = Math.max(1, st.income, st.net);
-  const today = todayStr(); const end = r.to < today ? r.to : today;
-  const delta = {};
-  S.tx.forEach((t) => { const d = effDate(t); if (d < r.from || d > end) return; const x = t.kind === 'in' || t.kind === 'refund' ? t.amount : t.kind === 'out' ? -t.amount : 0; if (x) delta[d] = (delta[d] || 0) + x; });
-  const pts = []; let run = 0;
-  for (let d = r.from, n = 0; d <= end && n < 400; d = addDays(d, 1), n++) { run += delta[d] || 0; pts.push(run); }
-  let line = '';
-  if (pts.length > 1) {
-    const W = 320; const H = 96; const lo = Math.min(0, ...pts); const hi = Math.max(0, ...pts); const span = Math.max(1, hi - lo);
-    const X = (i) => (i / (pts.length - 1) * W).toFixed(1); const Y = (x) => (6 + (hi - x) / span * (H - 12)).toFixed(1);
-    const path = pts.map((x, i) => (i ? 'L' : 'M') + X(i) + ' ' + Y(x)).join(' ');
-    const cls = pts[pts.length - 1] >= 0 ? 'pos' : 'neg';
-    line = `<div class="bil-chart"><svg class="bil-line" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" class="zero"/><path d="${path} L${W} ${Y(0)} L0 ${Y(0)} Z" class="ar ${cls}"/><path d="${path}" class="ln ${cls}"/></svg>
-      <div class="between small"><span>${dateLabel(r.from)}</span><span>Verlauf</span><span>${dateLabel(end)}</span></div></div>`;
-  }
-  const rows = st.inList.map((x) => ({ cat: x.cat, v: x.net, isIn: true }))
-    .concat(st.outList.filter((x) => x.net > 0).map((x) => ({ cat: x.cat, v: x.net, isIn: false, refund: x.refund })))
-    .sort((a, b) => b.v - a.v);
-  const mr = Math.max(1, ...rows.map((x) => x.v));
-  return `<section class="card glass bil2">
-      <span class="small">${pos ? 'Plus gemacht' : 'Minus gemacht'}</span>
-      <span class="bil-res ${pos ? 'pos' : 'neg'}">${money(res, { sign: pos ? '+' : '-' })}</span>
-      <div class="bil-vs">
-        <div class="bv"><span class="small">Rein</span><span class="bar"><i style="width:${Math.round(st.income / mx * 100)}%;background:var(--pos)"></i></span><b class="pos">${money(st.income, { sign: '+' })}</b></div>
-        <div class="bv"><span class="small">Raus</span><span class="bar"><i style="width:${Math.round(st.net / mx * 100)}%;background:var(--neg)"></i></span><b class="neg">${money(st.net, { sign: '-' })}</b></div>
-      </div>
-      ${line}
-    </section>
-    <section class="card glass pad-s"><h2 class="h2">So kam es zustande</h2>
-      ${rows.length ? rows.map((x, i) => `<button type="button" class="row cat-row" data-cat="${x.cat.id}" style="--i:${i}">${catIcon(x.cat, 40)}
-        <span class="grow"><span class="between"><span class="r-title ell">${esc(x.cat.name)}</span><b class="${x.isIn ? 'pos' : 'neg'}">${money(x.v, { sign: x.isIn ? '+' : '-' })}</b></span>
-        <span class="bar"><i style="width:${Math.round(x.v / mr * 100)}%;background:${x.isIn ? 'var(--pos)' : 'var(--neg)'}"></i></span>
-        <span class="r-sub">${x.isIn ? 'Einnahme' : 'Ausgabe'}${!x.isIn && x.refund ? ' · ' + money(x.refund) + ' zurück' : ''}</span></span></button>`).join('') : emptyHTML('chart', 'In diesem Zeitraum gibt es nichts.')}
-    </section>`;
-}
-
-VIEWS.details = {
-  nav: null,
-  title: () => 'Übersicht',
-  html(arg) {
-    const [key, mode = 'out'] = arg.split('~');
-    const r = rangeOf(key); const st = stats(r.from, r.to);
-    const isIn = mode === 'in';
-    const list = isIn ? st.inList : st.outList.filter((x) => x.gross > 0 || x.refund > 0);
-    const items = list.filter((x) => x.net > 0).map((x) => ({ cat: x.cat, value: x.net }));
-    const total = isIn ? st.income : st.net;
-    const maxNet = Math.max(1, ...list.map((x) => Math.max(0, x.net)));
-    const nextDisabled = isLatest(key);
-    return `<div class="page">
-      <div class="topbar-row"><button type="button" class="icon-btn glass" id="back" aria-label="Zurück">${svg('back')}</button><h1 class="center">${mode === 'sum' ? 'Bilanz' : isIn ? 'Einnahmen' : 'Ausgaben'}</h1>${eyeBtnHTML()}</div>
-      <div class="seg-top">${segHTML([['out', 'Ausgaben'], ['sum', 'Bilanz'], ['in', 'Einnahmen']], mode, 'data-dm', 'aria-label="Ausgaben, Bilanz oder Einnahmen"')}</div>
-      ${segHTML([['d', 'Tage'], ['w', 'Woche'], ['m', 'Monat'], ['y', 'Jahr']], key[0], 'data-dt')}
-      ${daysChipsHTML(key, 'data-dn')}
-      <div class="month-nav">
-        <button type="button" class="icon-btn sm" id="d-prev" aria-label="Früher">${svg('back')}</button>
-        <span class="b">${esc(r.label)}</span>
-        <button type="button" class="icon-btn sm" id="d-next" aria-label="Später" ${nextDisabled ? 'disabled' : ''}>${svg('next')}</button>
-      </div>
-      ${mode === 'sum' ? sumHTML(key, r, st) : `      <section class="card glass big-chart">
-        ${donutHTML(items, { size: 268, stroke: 28, label: isIn ? 'Einnahmen' : 'Netto', valueHTML: money(total), sub: !isIn && st.refund ? money(st.gross) + ' − ' + money(st.refund) + ' zurück' : '', emptyText: isIn ? 'Keine Einnahmen' : 'Keine Ausgaben' })}
-      </section>
-      <section class="card glass pad-s">
-        ${list.length ? list.map((x, i) => {
-    const c = x.cat; const budget = !isIn && key[0] === 'm' && c.budget ? c.budget : 0;
-    const share = total > 0 ? Math.round(Math.max(0, x.net) / total * 100) : 0;
-    return `<button type="button" class="row cat-row" data-cat="${c.id}" style="--i:${i}">
-            ${catIcon(c, 44)}
-            <span class="grow">
-              <span class="between"><span class="r-title ell">${esc(c.name)}</span><span class="b">${money(x.net)}</span></span>
-              <span class="bar"><i style="width:${budget ? clamp(Math.round(x.net / budget * 100), 0, 100) : Math.round(Math.max(0, x.net) / maxNet * 100)}%;background:${budget && x.net > budget ? 'var(--neg)' : c.color}"></i></span>
-              <span class="r-sub">${isIn ? share + ' %' : (x.refund ? `${money(x.gross)} bezahlt · ${money(x.refund)} zurück` : share + ' % deiner Ausgaben')}${budget ? ` · Budget ${money(budget)}` : ''}</span>
-            </span></button>`;
-  }).join('') : emptyHTML('chart', 'In diesem Zeitraum gibt es nichts.')}
-      </section>`}
-    </div>`;
-  },
-  mount(arg) {
-    const [key, mode = 'out'] = arg.split('~');
-    const to = (k, m) => replaceTo('details/' + k + (m === 'in' ? '~in' : m === 'sum' ? '~sum' : ''), 'fade');
-    $('#back').onclick = () => goBack();
-    $('#d-prev').onclick = () => to(shiftKey(key, -1), mode);
-    $('#d-next').onclick = () => { if (!isLatest(key)) to(shiftKey(key, 1), mode); };
-    $$('[data-dn]').forEach((b) => b.onclick = () => { lastDaysN = +b.dataset.dn; to(daysKey(key, lastDaysN), mode); });
-    $$('[data-dt]').forEach((b) => b.onclick = () => { segMove(b); setTimeout(() => to(keyFor(b.dataset.dt, key[0] === 'd' ? rangeOf(key).to : rangeOf(key).from), mode), 140); });
-    $$('[data-dm]').forEach((b) => b.onclick = () => { segMove(b); setTimeout(() => to(key, b.dataset.dm), 140); });
-    $$('.cat-row[data-cat]').forEach((b) => b.onclick = () => go('kat/' + b.dataset.cat + '/' + key));
   }
 };
 
@@ -547,35 +376,18 @@ VIEWS.kat = {
   }
 };
 
-/* ================= Auswertung (Jahr) ================= */
-let aYear = +todayStr().slice(0, 4); let goalsJump = false;
-VIEWS.auswertung = {
-  nav: 'auswertung',
+/* ================= Budget & Sparziele ================= */
+let goalsJump = false;
+VIEWS.budget = {
+  nav: 'budget',
   html() {
-    const y = String(aYear);
-    const yr = rangeOf('y' + y); const ys = stats(yr.from, yr.to);
-    const result = ys.income - ys.net;
     const cm = rangeOf(keyFor('m')); const cs = stats(cm.from, cm.to);
     const budgets = catsOf('out').filter((c) => c.budget > 0).map((c) => ({ c, b: budgetFor(c), used: Math.max(0, ((cs.outList.find((x) => x.cat.id === c.id) || {}).net) || 0) }));
-    const isCurYear = y === todayStr().slice(0, 4);
     return `<div class="page">
-      <header class="hero"><div class="grow"><div class="sub">Dein Jahr in Zahlen</div><h1>Auswertung</h1></div><div class="hero-actions">${eyeBtnHTML()}</div></header>
-      <div class="month-nav">
-        <button type="button" class="icon-btn sm" id="y-prev" aria-label="Voriges Jahr">${svg('back')}</button>
-        <span class="b">${y}</span>
-        <button type="button" class="icon-btn sm" id="y-next" aria-label="Nächstes Jahr" ${isCurYear ? 'disabled' : ''}>${svg('next')}</button>
-      </div>
-      ${yearChartHTML()}
-      <section class="card glass stat3">
-        <div><span class="small">Einnahmen</span><span class="pos b">${money(ys.income, { sign: '+' })}</span></div>
-        <div><span class="small">Ausgaben</span><span class="neg b">${money(ys.net, { sign: '-' })}</span></div>
-        <div><span class="small">${result >= 0 ? 'Gespart' : 'Mehr ausgegeben'}</span><span class="b ${result >= 0 ? 'pos' : 'neg'}">${money(result, { sign: result >= 0 ? '+' : '-' })}</span></div>
-      </section>
-      <button type="button" class="card glass row st-link" id="y-stat">${catIcon({ color: 'var(--accent)', icon: 'bars' }, 42)}<span class="grow"><span class="r-title">Monate vergleichen</span><span class="r-sub">Balken, Kontostand und Kategorien in der Statistik</span></span>${svg('next')}</button>
-      ${wrapEntryHTML(y)}
+      <header class="hero"><h1 class="grow">Budget</h1><div class="hero-actions">${eyeBtnHTML()}</div></header>
+      <section class="card glass pad-s">${budgetCalcHTML()}</section>
       <section class="card glass pad-s">
-        <h2 class="h2">Budgets ·${MONTHS[+curMonth().slice(5) - 1]} <button type="button" class="link" id="y-budgets">Ändern ${svg('next')}</button></h2>
-        ${budgetCalcHTML()}
+        <h2 class="h2">${MONTHS[+curMonth().slice(5) - 1]} <button type="button" class="link" id="y-budgets">Ändern ${svg('next')}</button></h2>
         ${budgets.length ? budgets.map((b, i) => {
     const p = b.b > 0 ? Math.round(b.used / b.b * 100) : 100; const over = b.used > b.b; const carry = b.b - b.c.budget;
     return `<div class="row budget-row" style="--i:${i}">${catIcon(b.c, 40)}<span class="grow">
@@ -591,42 +403,14 @@ VIEWS.auswertung = {
     </div>`;
   },
   mount() {
-    $('#y-prev').onclick = () => { aYear--; render(true); };
-    $('#y-next').onclick = () => { if (String(aYear) < todayStr().slice(0, 4)) { aYear++; render(true); } };
-    $('#y-stat').onclick = () => { stTopic = 'rein'; STP.id = 'custom'; STP.from = aYear + '-01-01'; STP.to = aYear + '-12-31'; stPick = -1; tabTo('statistik'); };
     const tb = () => go('kategorien/out');
     $('#y-budgets').onclick = tb; if ($('#y-budgets2')) $('#y-budgets2').onclick = tb;
     $('#bc-card').onclick = () => budgetCalcSheet();
-    $$('[data-wrap]').forEach((b) => b.onclick = () => go('wrapped/' + b.dataset.wrap));
     $('#g-add').onclick = () => goalSheet(); if ($('#g-add2')) $('#g-add2').onclick = () => goalSheet();
     $$('[data-goal]').forEach((b) => b.onclick = () => goalSheet(b.dataset.goal));
-    bindYearChart();
     if (goalsJump) { goalsJump = false; const g = $('#goals'); if (g) setTimeout(() => g.scrollIntoView({ behavior: motionOn() ? 'smooth' : 'auto', block: 'start' }), 260); }
   }
 };
-/** Jahres-Diagramm: wie auf der Startseite zur Seite wischen – Ausgaben ⇄ Einnahmen */
-let aSlide = 'out';
-function yearChartHTML() {
-  const key = 'y' + aYear; const other = aSlide === 'out' ? 'in' : 'out';
-  return `<section class="card glass chart-card" id="ychart-card">
-    <div class="hc-view no-swipe" id="yc-view" aria-roledescription="Karussell"><div class="hc-track" id="yc-track">${chartPaneHTML(other, key, 4)}${chartPaneHTML(aSlide, key, 4)}${chartPaneHTML(other, key, 4)}</div></div>
-    <div class="hc-dots" aria-hidden="true"><i class="${aSlide === 'out' ? 'on' : ''}"></i><i class="${aSlide === 'in' ? 'on' : ''}"></i></div>
-  </section>`;
-}
-function bindYearChart() {
-  const yk = 'y' + aYear;
-  $$('#ychart-card .hc-donut').forEach((el) => {
-    const kind = el.closest('.hc-pane').dataset.kind;
-    const open = () => go('details/' + yk + (kind === 'in' ? '~in' : ''));
-    el.onclick = (e) => { const s = e.target.closest('[data-dcat]'); if (s) { vibrate(8); go('kat/' + s.getAttribute('data-dcat') + '/' + yk); } else open(); };
-  });
-  $$('#ychart-card .leg[data-cat]').forEach((b) => b.onclick = () => go('kat/' + b.dataset.cat + '/' + yk));
-  bindSwipeCarousel($('#yc-view'), $('#yc-track'), () => {
-    aSlide = aSlide === 'out' ? 'in' : 'out';
-    const card = $('#ychart-card'); if (!card) return;
-    card.outerHTML = yearChartHTML(); bindYearChart(); animateDonuts($('#ychart-card'), true);
-  });
-}
 
 /* ================= Geplant ================= */
 function planRowHTML(p, i, compact) {
@@ -637,15 +421,10 @@ function planRowHTML(p, i, compact) {
     ${compact === 'group' ? '' : catIcon(c, 42)}
     <div class="grow">
       <div class="r-title ell">${p.kind === 'refund' ? (p.payee ? esc(p.payee) : 'Rückzahlung') : esc(p.title || c.name)}</div>
-      <div class="r-sub">${p.kind === 'refund' ? (what && what !== c.name ? esc(what) + ' · ' : '') : p.payee ? (isIn ? 'von ' : 'an ') + esc(p.payee) + ' · ' : ''}<span class="due">${dueLabel(p.date)}</span>${p.repeat === 'monthly' ? ` · <span class="tag-mini">${svg('repeat')}monatlich</span>` : ''}${p.paid ? ` · ${eur(p.paid)} schon ${isIn ? 'bekommen' : 'bezahlt'}` : ''}</div>
+      <div class="r-sub">${p.kind === 'refund' ? (what && what !== c.name ? esc(what) + ' · ' : '') : p.payee && compact !== true ? (isIn ? 'von ' : 'an ') + esc(p.payee) + ' · ' : ''}<span class="due">${dueLabel(p.date)}</span>${p.repeat === 'monthly' ? ` · <span class="tag-mini">${svg('repeat')}${compact === true ? '' : 'monatlich'}</span>` : ''}${p.paid ? ` · ${eur(p.paid)} schon ${isIn ? 'bekommen' : 'bezahlt'}` : ''}</div>
     </div>
-    <div class="plan-side">
-      <span class="r-amt ${isIn ? 'pos' : 'neg'}">${money(planLeft(p), { sign: isIn ? '+' : '-' })}</span>
-      <div class="plan-btns">
-        ${compact === true ? '' : `<button type="button" class="pbtn more" data-pmore="${p.id}" aria-label="Mehr">${svg('dots')}</button>`}
-        <button type="button" class="pbtn ok" data-pok="${p.id}" aria-label="${esc(p.title || c.name)} bestätigen">${svg('check')}<span>${isIn ? 'Erhalten' : 'Bezahlt'}</span></button>
-      </div>
-    </div>
+    <span class="r-amt ${isIn ? 'pos' : ''}">${money(planLeft(p), { sign: isIn ? '+' : '-' })}</span>
+    <button type="button" class="ok-btn" data-pok="${p.id}" aria-label="${esc(p.title || c.name)}: ${isIn ? 'erhalten' : 'bezahlt'}" title="${isIn ? 'Erhalten' : 'Bezahlt'}">${svg('check')}</button>
   </div>`;
 }
 /** Geplante Buchung jetzt ganz buchen (innerhalb von commit aufrufen) */
@@ -705,11 +484,10 @@ function planMoreSheet(id) {
 }
 function bindPlanRows(root = document) {
   $$('[data-pok]', root).forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); confirmPlan(b.dataset.pok, b); }));
-  $$('[data-pmore]', root).forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); planMoreSheet(b.dataset.pmore); }));
   $$('[data-plan]', root).forEach((c) => c.addEventListener('click', () => {
     const p = S.plans.find((x) => x.id === c.dataset.plan);
     if (p && p.kind === 'refund') receiveSheet(p.payee || 'Ohne Namen', [p]); // Rückzahlung: auch Teilbeträge
-    else go('neu/p' + c.dataset.plan);
+    else planMoreSheet(c.dataset.plan); // Bearbeiten, Teilbetrag, verschieben, löschen
   }));
 }
 /** Geplant nach Kategorie (und Richtung) zusammengefasst – in der Reihenfolge der nächsten Fälligkeit */
@@ -730,27 +508,27 @@ VIEWS.geplant = {
     const bal = balance(); const sum = planSum();
     const done = doneList();
     return `<div class="page">
-      <header class="hero"><div class="grow"><div class="sub">Alles, was noch kommt</div><h1>Geplant</h1></div>
+      <header class="hero"><h1 class="grow">Geplant</h1>
         <div class="hero-actions">${eyeBtnHTML()}<button type="button" class="icon-btn glass primary" id="p-add" aria-label="Neue geplante Buchung">${svg('plus')}</button></div></header>
       ${gpSegHTML('geplant')}
       <section class="card glass forecast">
         <div class="fc-col"><span class="small">Jetzt</span><span class="b">${bal === null ? '–' : money(bal, { force: true })}</span></div>
         <span class="fc-arrow">${svg('next')}</span>
-        <div class="fc-col"><span class="small">Wenn alles gebucht ist</span><span class="b ${bal !== null && bal + sum < 0 ? 'neg' : ''}">${bal === null ? money(sum, { sign: sum >= 0 ? '+' : '-' }) : money(bal + sum, { force: true })}</span></div>
+        <div class="fc-col"><span class="small">Danach</span><span class="b ${bal !== null && bal + sum < 0 ? 'neg' : ''}">${bal === null ? money(sum, { sign: sum >= 0 ? '+' : '-' }) : money(bal + sum, { force: true })}</span></div>
       </section>
-      ${groups.length ? `<div class="stack gp-list">${groups.map((g, gi) => { const open = gpOpen.has(g.key); const first = g.plans[0]; const late = first.date && first.date < todayStr();
-        return `<section class="card glass gp-group${open ? ' open' : ''}" data-gkey="${g.key}" style="--i:${gi}">
+      ${groups.length ? `<section class="card glass gp-list">${groups.map((g, gi) => { if (g.plans.length === 1) return `<div class="gp-group one">${planRowHTML(g.plans[0], gi, true)}</div>`; const open = gpOpen.has(g.key); const first = g.plans[0]; const late = first.date && first.date < todayStr();
+        return `<div class="gp-group${open ? ' open' : ''}" data-gkey="${g.key}" style="--i:${gi}">
         <button type="button" class="gp-head" data-gtoggle="${g.key}" aria-expanded="${open}">
           ${catIcon(g.cat, 44)}
-          <span class="grow"><span class="r-title ell">${esc(g.cat.name)}</span><span class="r-sub${late ? ' neg' : ''}">${g.plans.length} ${g.plans.length === 1 ? 'Eintrag' : 'Einträge'} · ${g.dir === 'in' ? 'bekommst du' : 'zahlst du'} · ${dueLabel(first.date)}</span></span>
-          <span class="gp-sum ${g.dir === 'in' ? 'pos' : 'neg'}">${money(g.left, { sign: g.dir === 'in' ? '+' : '-' })}</span>
+          <span class="grow"><span class="r-title ell">${esc(g.cat.name)}</span><span class="r-sub${late ? ' neg' : ''}">${dueLabel(first.date)}${g.plans.length > 1 ? ' · ' + g.plans.length + ' Einträge' : ''}</span></span>
+          <span class="gp-sum ${g.dir === 'in' ? 'pos' : ''}">${money(g.left, { sign: g.dir === 'in' ? '+' : '-' })}</span>
           <span class="chev">${svg('next')}</span>
         </button>
         <div class="gp-body"><div>
           ${g.plans.map((p, i) => planRowHTML(p, i, 'group')).join('')}
           <button type="button" class="btn ghost gp-pay" data-gpay="${g.key}">${svg('coins')}${g.dir === 'in' ? 'Bekommen eintragen' : 'Bezahlt eintragen'}</button>
         </div></div>
-      </section>`; }).join('')}</div>`
+      </div>`; }).join('')}</section>`
     : `<section class="card glass">${emptyHTML('calendar', 'Nichts geplant.<br>Trag ein, was noch kommt – zum Beispiel Geld vom Förderkurs.', '<button type="button" class="btn small-btn" id="p-add2">Geplante Buchung anlegen</button>')}</section>`}
       ${done.length ? `<section class="card glass pad-s done-box${doneOpen ? ' open' : ''}" id="done-box">
         <button type="button" class="done-head" id="done-toggle" aria-expanded="${doneOpen}">${svg('check')}<span class="grow">Erledigt <span class="small">· letzte 7 Tage</span></span><span class="count">${done.length}</span><span class="chev">${svg('next')}</span></button>
@@ -989,8 +767,6 @@ function refreshArea() {
   const a = $('#f-area'); if (!a) return;
   a.innerHTML = areaHTML(); bindArea(); refreshFor();
   const s = $('#f-save'); if (s) s.disabled = !(fAmount() > 0);
-  const bk = $('#dock [data-key="back"]');
-  if (bk) { bk.outerHTML = backKeyHTML(); bindDockKeys(); }
 }
 function bindArea() {
   const a = $('#f-area'); if (!a) return;
@@ -1040,19 +816,19 @@ function bindPicks(root) {
 function fDateShort() {
   if (!F.date) return 'offen';
   const t = todayStr();
-  if (F.date === t) return fIsPlan() ? 'Heute' : '';
+  if (F.date === t) return 'Heute';
   if (F.date === addDays(t, -1)) return 'Gestern';
   if (F.date === addDays(t, 1)) return 'Morgen';
   const d = parseDate(F.date);
   return `${d.getDate()}. ${MONTHS_S[d.getMonth()]}`;
 }
 function metaHTML() {
-  const b = (id, icon, val, label, extra = '') => `<button type="button" class="ib glass${val ? ' filled' : ''}${F.open === id ? ' open' : ''}" data-mo="${id}" aria-label="${label}${val ? ': ' + esc(val) : ''}" ${extra}>${svg(icon)}${val ? `<span>${esc(val)}</span>` : ''}</button>`;
+  const b = (id, icon, val, label) => `<button type="button" class="ib glass${val ? ' filled' : ''}${F.open === id ? ' open' : ''}" data-mo="${id}" aria-label="${label}${val ? ': ' + esc(val) : ''}">${svg(icon)}<span>${esc(val || label)}</span></button>`;
   const btns = [];
   if (F.kind !== 'transfer') btns.push(b('who', F.kind === 'out' ? 'send' : 'people', F.payee, F.kind === 'out' ? 'An wen' : 'Von wem'));
   const wofuer = fIsPlan() && (F.kind === 'out' || F.kind === 'in');
-  if (F.kind === 'refund') btns.push(b('month', 'clock', F.month === curMonth() ? '' : MONTHS_S[+F.month.slice(5) - 1], 'Zählt für Monat'));
-  else if (!wofuer) btns.push(b('title', 'tag', F.title, 'Bezeichnung'));
+  if (F.kind === 'refund') btns.push(b('month', 'clock', F.month === curMonth() ? '' : MONTHS_S[+F.month.slice(5) - 1], 'Monat'));
+  else if (!wofuer) btns.push(b('title', 'tag', F.title, 'Notiz'));
   btns.push(b('date', F.repeat ? 'repeat' : 'calendar', fDateShort(), fIsPlan() ? 'Fällig am' : 'Datum'));
   if (isGs(F.acct) && (F.kind !== 'out' || fIsPlan())) F.acct = 'online';
   const gv = isGs(F.acct) ? gsById(F.acct.slice(3)) : null;
@@ -1060,7 +836,7 @@ function metaHTML() {
   btns.push(`<button type="button" class="ib glass filled acct${gv ? ' gv' : ''}" id="f-acct" aria-label="${F.kind === 'transfer' ? (F.acct === 'online' ? 'Vom Konto ins Bargeld' : 'Vom Bargeld aufs Konto') : (gv ? 'Bezahlt mit Gutschein: ' : 'Konto: ') + esc(acctLabel)}">${svg(gv ? 'gift' : F.acct === 'bar' ? 'banknote' : 'bank')}<span>${esc(acctLabel)}</span></button>`);
   let panel = '';
   if (F.open === 'who') panel = `<div class="ipanel"><label class="field glass">${svg(F.kind === 'out' ? 'send' : 'people')}<span class="sr">${F.kind === 'out' ? 'An wen' : 'Von wem'}</span><input id="f-payee" placeholder="${F.kind === 'out' ? 'An wen?' : 'Von wem?'}" value="${esc(F.payee)}" maxlength="60" autocomplete="off"></label><div class="sugg" id="f-psugg"></div></div>`;
-  if (F.open === 'title') panel = `<div class="ipanel"><label class="field glass">${svg('tag')}<span class="sr">Bezeichnung</span><input id="f-title" placeholder="Bezeichnung" value="${esc(F.title)}" maxlength="60" autocomplete="off"></label></div>`;
+  if (F.open === 'title') panel = `<div class="ipanel"><label class="field glass">${svg('tag')}<span class="sr">Bezeichnung</span><input id="f-title" placeholder="Notiz" value="${esc(F.title)}" maxlength="60" autocomplete="off"></label></div>`;
   if (F.open === 'month') panel = `<div class="ipanel"><div class="field glass month-field" aria-label="Zählt für Monat">
       <button type="button" class="icon-btn sm plain" id="f-mprev" aria-label="Monat früher">${svg('back')}</button>
       <span class="grow center-txt"><span class="b">${monthName(F.month)}</span></span>
@@ -1130,11 +906,10 @@ function applyRule() {
 /* ---------- Zahlenfeld (einklappbar) ---------- */
 let padOpen = true;
 const padKey = (k, label, op, sub) => `<button type="button" class="key${op ? ' op' : ''}" data-key="${k}" aria-label="${sub || label}">${label}${op && sub && k !== 'del' ? `<small>${sub}</small>` : ''}</button>`;
-const backKeyHTML = () => (F.act.sec === 'back' ? padKey('back', svg('cart'), true, 'Bezahlt') : padKey('back', svg('refund'), true, 'Zurück'));
 function dockHTML() {
   const K = padKey;
   const pad = F.kind === 'out'
-    ? `<div class="keypad k4">${K('1', '1')}${K('2', '2')}${K('3', '3')}${K('del', svg('bksp'), true, 'Löschen')}${K('4', '4')}${K('5', '5')}${K('6', '6')}${K('x', '×', true, 'Mal')}${K('7', '7')}${K('8', '8')}${K('9', '9')}${K('+', '+', true, 'Plus')}${K(',', ',', false, 'Komma')}${K('0', '0')}${K('line', svg('enter'), true, 'Zeile')}${backKeyHTML()}</div>`
+    ? `<div class="keypad k4">${K('1', '1')}${K('2', '2')}${K('3', '3')}${K('del', svg('bksp'), true, 'Löschen')}${K('4', '4')}${K('5', '5')}${K('6', '6')}${K('x', '×', true, 'Mal')}${K('7', '7')}${K('8', '8')}${K('9', '9')}${K('+', '+', true, 'Plus')}${K(',', ',', false, 'Komma')}${K('0', '0')}${K('line', svg('enter'), true, 'Nächster Posten')}</div>`
     : keypadHTML();
   return `<button type="button" class="pad-tab" id="f-pad" aria-label="${padOpen ? 'Zahlenfeld ausblenden' : 'Zahlenfeld einblenden'}" aria-expanded="${padOpen}">${svg(padOpen ? 'down' : 'keypad')}</button>
     ${padOpen ? pad : ''}
@@ -1212,7 +987,7 @@ function saveEntry(btn) {
     }
     if (isOut) { syncBacks(owner, F.backs, F.cat, monthOf(F.date || todayStr())); ensurePeople(F.backs.map((b) => b.who)); }
     else if (owner.backs) { syncBacks(owner, [], F.cat, curMonth()); }
-  }, { after: () => { if (!isPlan) bKey = keyFor(bKey[0], F.date); goBack(); setTimeout(checkBudgetWarnings, 1200); } });
+  }, { after: () => { const pr = perRange(BP); if (!isPlan && F.date && (F.date < pr.from || F.date > pr.to)) perSet(BP, 'm' + F.date.slice(0, 7)); goBack(); setTimeout(checkBudgetWarnings, 1200); } });
 }
 /** „Bekomme ich zurück“ ↔ offene Rückzahlungen in Geplant abgleichen (ohne festes Datum, abhaken sobald das Geld da ist) */
 function syncBacks(owner, backs, cat, month) {
