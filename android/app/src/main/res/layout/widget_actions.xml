@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent">
+  <ImageView android:id="@+id/img" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:importantForAccessibility="no"/>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:baselineAligned="false">
+    <FrameLayout android:id="@+id/a0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:contentDescription="Ausgabe eintragen"/>
+    <FrameLayout android:id="@+id/a1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:contentDescription="Einnahme eintragen"/>
+    <FrameLayout android:id="@+id/a2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:contentDescription="Lidl-Einkauf eintragen"/>
+    <FrameLayout android:id="@+id/a3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:contentDescription="Wer schuldet mir etwas"/>
+  </LinearLayout>
+</FrameLayout>

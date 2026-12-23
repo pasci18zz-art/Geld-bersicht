@@ -1438,3 +1438,11 @@ button.mini:active { transform: scale(.93); }
 .liquid .sheet { background: color-mix(in srgb, var(--card-solid) 74%, transparent); }
 /* Sprechblasen und Meldungen liegen über Text – deshalb dichter */
 .tip-bubble.glass, .liquid .tip-bubble.glass, .liquid[data-theme] .tip-bubble.glass, :root.liquid #toast.glass, :root.liquid[data-theme] #toast.glass { background: color-mix(in srgb, var(--card-solid) 84%, transparent); }
+/* Widgets hinzufügen */
+.wg-list { display: grid; gap: 12px; margin-top: 14px; }
+.wg { display: block; width: 100%; padding: 12px; border: 0; border-radius: 22px; background: var(--chip); color: inherit; font: inherit; text-align: left; }
+.wg img { display: block; width: 100%; height: auto; margin-bottom: 10px; border-radius: 18px; }
+.wg .r-title, .wg .r-sub { display: block; }
+.wg-plus { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: var(--on-accent, #fff); }
+.wg-plus svg { width: 18px; height: 18px; }
+.wg:active { opacity: .8; }

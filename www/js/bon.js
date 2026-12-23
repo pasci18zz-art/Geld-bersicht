@@ -2,8 +2,12 @@
 'use strict';
 
 /* ================= Was ist neu ================= */
-const APP_VERSION = '4.0';
+const APP_VERSION = '4.1';
 const CHANGELOG = [
+  { v: '4.1', title: 'Neue Widgets', items: [
+    ['home', 'Fünf neue Widgets', 'Ausgaben im Monat, Als Nächstes, Bekomme ich noch, Budget und Sparziele, Schnell eintragen. Hinzufügen: Einstellungen → Widgets.'],
+    ['bank', 'Kontostand überarbeitet', 'Mit Rein, Raus und Übrig. Antippen öffnet bei jedem Widget gleich die passende Seite.']
+  ] },
   { v: '4.0', title: 'Aufgeräumt', items: [
     ['sparkle', 'Alles ruhiger und besser lesbar', 'Unter dem Text liegt jetzt eine ruhige Fläche, der Rand bleibt klares Glas. Farbe gibt es nur noch für Geld, das reinkommt.'],
     ['bars', 'Statistik: alles an einer Stelle', 'Monat, Jahr, eigener Zeitraum und deine Rückblicke. Das Diagramm kannst du zur Seite wischen.'],
@@ -386,9 +390,12 @@ function openByPerson() {
   return [...map.values()].sort((a, b) => rank(a) - rank(b) || b.left - a.left);
 }
 const AV_COLORS = ['#2F6FD6', '#E8902E', '#8A5BD6', '#1F9E96', '#D6478A', '#4E9B2F', '#C99A1E'];
+function avatarColor(name) {
+  const p = personByName(name);
+  return (p && p.color) || AV_COLORS[Math.abs([...String(name || '?')].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 7)) % AV_COLORS.length];
+}
 function avatarOf(name, size = 44) {
-  const p = personByName(name); const ini = initialsOf(name);
-  const col = (p && p.color) || AV_COLORS[Math.abs([...String(name || '?')].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 7)) % AV_COLORS.length];
+  const ini = initialsOf(name); const col = avatarColor(name);
   return `<span class="avatar" style="background:${col};width:${size}px;height:${size}px;font-size:${Math.round(size * (ini.length > 2 ? 0.3 : ini.length > 1 ? 0.36 : 0.42))}px" aria-hidden="true">${esc(ini)}</span>`;
 }
 /** Wofür? Posten-Namen aus der Ausgabe, sonst Bezeichnung oder Kategorie */

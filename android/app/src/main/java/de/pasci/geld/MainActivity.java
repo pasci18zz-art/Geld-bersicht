@@ -36,6 +36,11 @@ public class MainActivity extends BridgeActivity {
         int id = intent.getIntExtra(GeldWidget.EXTRA_WIDGET, -1);
         Rect r = intent.getSourceBounds();
         if (id < 0 || r == null) return;
+        int[] part = intent.getIntArrayExtra(GeldWidget.EXTRA_PART);
+        if (part != null && part.length == 4) { // nur ein Feld angetippt: daraus das ganze Widget ausrechnen
+            int pw = r.width(), ph = r.height(), l = r.left - part[0] * pw, t = r.top - part[1] * ph;
+            r = new Rect(l, t, l + part[2] * pw, t + part[3] * ph);
+        }
         WidgetGlass.saveBounds(this, id, r);
         new Thread(() -> GeldWidget.updateAll(getApplicationContext())).start();
     }

@@ -34,12 +34,42 @@
         </activity>
 
 
-        <!-- Widget auf dem Startbildschirm -->
+        <!-- Widgets auf dem Startbildschirm -->
         <receiver android:name=".GeldWidget" android:label="@string/widget_label" android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/geld_widget_info" />
+        </receiver>
+        <receiver android:name=".WidgetMonat" android:label="@string/w_monat" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_monat_info" />
+        </receiver>
+        <receiver android:name=".WidgetPlan" android:label="@string/w_plan" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_plan_info" />
+        </receiver>
+        <receiver android:name=".WidgetOffen" android:label="@string/w_offen" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_offen_info" />
+        </receiver>
+        <receiver android:name=".WidgetBudget" android:label="@string/w_budget" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_budget_info" />
+        </receiver>
+        <receiver android:name=".WidgetNeu" android:label="@string/w_neu" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_neu_info" />
         </receiver>
 
         <service

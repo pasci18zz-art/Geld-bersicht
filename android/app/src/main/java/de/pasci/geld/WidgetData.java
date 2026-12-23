@@ -3,13 +3,21 @@ package de.pasci.geld;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
+import android.util.Base64;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.Calendar;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
 
-/** Daten für das Widget (von der App geschickt) und die Verstecken-Zeitfenster. */
+/** Daten für die Widgets (von der App geschickt) und die Verstecken-Zeitfenster. */
 final class WidgetData {
     private static final String PREFS = "geld_widget";
 
@@ -21,6 +29,34 @@ final class WidgetData {
 
     static JSONObject load(Context ctx) {
         try { return new JSONObject(prefs(ctx).getString("data", "{}")); } catch (Exception e) { return new JSONObject(); }
+    }
+
+    /** Kategorie-Symbole (kommen als kleine Bilder aus der App) bzw. die vier Symbole zum Eintragen */
+    static Map<String, Bitmap> icons(Context ctx, JSONObject d, String kind) {
+        Map<String, Bitmap> out = new HashMap<>();
+        if ("neu".equals(kind)) {
+            int[] res = { R.drawable.ic_w_out, R.drawable.ic_w_in, R.drawable.ic_tile_lidl, R.drawable.ic_w_back };
+            for (int i = 0; i < res.length; i++) {
+                Drawable dr = ctx.getDrawable(res[i]);
+                if (dr == null) continue;
+                Bitmap b = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888);
+                dr.setBounds(0, 0, 96, 96);
+                dr.draw(new Canvas(b));
+                out.put("act_" + WidgetDraw.ACTIONS[i], b);
+            }
+            return out;
+        }
+        JSONObject ic = d.optJSONObject("icons");
+        if (ic == null) return out;
+        for (Iterator<String> it = ic.keys(); it.hasNext(); ) {
+            String k = it.next();
+            try {
+                byte[] raw = Base64.decode(ic.optString(k, ""), Base64.DEFAULT);
+                Bitmap b = BitmapFactory.decodeByteArray(raw, 0, raw.length);
+                if (b != null) out.put(k, b);
+            } catch (Exception ignored) {}
+        }
+        return out;
     }
 
     static boolean dark(Context ctx, JSONObject d) {

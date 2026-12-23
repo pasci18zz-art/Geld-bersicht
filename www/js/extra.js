@@ -53,11 +53,11 @@ VIEWS.einstellungen = {
         ${tog('s-bwarn', st.budgetWarn !== false, 'target', 'Budget-Warnung', 'Bei 80 % und wenn ein Budget überschritten ist')}
         ${onlyApp('Mitteilungen')}`)}
 
-      ${sec('widget', 'home', '#2F6FD6', 'Widget', isNative() ? (st.widgetGlass ? 'Glas mit deinem Hintergrund' : 'Ohne Glas-Hintergrund') : 'Nur in der App', `
-        <p class="small" style="margin:0 2px 4px">Lange auf den Startbildschirm drücken → Widgets → Geld. Zu deinen Verstecken-Zeiten ist es verdeckt.</p>
+      ${sec('widget', 'home', '#2F6FD6', 'Widgets', isNative() ? 'Für deinen Startbildschirm' : 'Nur in der App', `
+        <button type="button" class="row" id="s-wadd">${catIcon({ color: '#1E7D4E', icon: 'plus' }, 40)}<span class="grow"><span class="r-title">Widget hinzufügen</span><span class="r-sub">Sechs Stück zur Auswahl, mit deinen Zahlen</span></span>${svg('next')}</button>
         <button type="button" class="row" id="s-wglass">${catIcon({ color: '#2F6FD6', icon: 'image' }, 40)}<span class="grow"><span class="r-title">${st.widgetGlass ? 'Hintergrundbild ändern' : 'Hintergrundbild für das Glas wählen'}</span><span class="r-sub">Dasselbe Bild wie auf deinem Startbildschirm</span></span>${svg('next')}</button>
         ${st.widgetGlass ? `<button type="button" class="btn ghost" id="s-wglass-x">${svg('trash')}Glas-Hintergrund entfernen</button>` : ''}
-        <p class="small" style="margin:4px 2px 0">Tipp: Das Widget einmal antippen, dann passt das Glas genau an seine Stelle.</p>`)}
+        <p class="small" style="margin:4px 2px 0">Tipp: Jedes Widget einmal antippen, dann passt das Glas genau an seine Stelle. Zu deinen Verstecken-Zeiten sind die Beträge verdeckt.</p>`)}
 
       </section>
 
@@ -149,6 +149,7 @@ VIEWS.einstellungen = {
     $('#s-recents').onclick = () => { set('hideRecents', st.hideRecents === false); applyRecentsPrivacy(); };
     $('#s-bwarn').onclick = () => set('budgetWarn', st.budgetWarn === false);
     $('#s-recap').onclick = () => { set('monthRecap', st.monthRecap === false); syncNotifications(); };
+    $('#s-wadd').onclick = () => widgetSheet();
     $('#s-wglass').onclick = () => { if (!isNative()) { toast('Das Widget gibt es nur in der App'); return; } pickWidgetWallpaper(); };
     if ($('#s-wglass-x')) $('#s-wglass-x').onclick = () => clearWidgetWallpaper();
     $('#s-jump').onclick = () => set('jumpHome', st.jumpHome === false);

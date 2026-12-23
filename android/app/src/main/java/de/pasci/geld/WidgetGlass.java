@@ -53,7 +53,16 @@ final class WidgetGlass {
         WidgetData.prefs(ctx).edit().putString("bounds_" + id, r.left + "," + r.top + "," + r.right + "," + r.bottom).apply();
     }
 
-    static void forget(Context ctx, int id) { WidgetData.prefs(ctx).edit().remove("bounds_" + id).apply(); }
+    static void forget(Context ctx, int id) { WidgetData.prefs(ctx).edit().remove("bounds_" + id).remove("opt_" + id).apply(); }
+
+    /** Größe geändert: die gemerkte Stelle stimmt nicht mehr (bis zum nächsten Antippen gilt wieder die Größe vom Launcher). */
+    static void resized(Context ctx, int id, Bundle o) {
+        if (o == null) return;
+        String sig = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) + "x" + o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
+        String old = WidgetData.prefs(ctx).getString("opt_" + id, null);
+        if (old != null && !old.equals(sig)) forget(ctx, id);
+        WidgetData.prefs(ctx).edit().putString("opt_" + id, sig).apply();
+    }
 
     static Rect boundsOf(Context ctx, int id) {
         String b = WidgetData.prefs(ctx).getString("bounds_" + id, null);
@@ -138,7 +147,7 @@ final class WidgetGlass {
             c.drawBitmap(scr, src, all, p);
             p.setXfermode(null);
             // Tönung wie die Karten in der App (grünlich-weiß bzw. dunkel)
-            p.setColor(dark ? 0x7A0F1A14 : 0x80F2FAF5);
+            p.setColor(dark ? 0x990F1A14 : 0xA6F2FAF5);
             c.drawRoundRect(all, r, r, p);
             // Glanz von oben
             p.setShader(new LinearGradient(0, 0, 0, oh * 0.6f, dark ? 0x22FFFFFF : 0x40FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));

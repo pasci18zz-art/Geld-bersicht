@@ -161,7 +161,7 @@ function initNotifications() {
   syncNotifications();
 }
 
-/** Aktionen von außen (Kacheln, Kurzbefehle): geld://eintragen | mitbringen | zahlung | ausgabe | lidl */
+/** Aktionen von außen (Kacheln, Kurzbefehle): geld://eintragen | mitbringen | zahlung | ausgabe | einnahme | lidl – und Seiten aus den Widgets: statistik | geplant | budget */
 function handleActionUrl(url) {
   const m = /^geld:\/\/([a-z]+)/i.exec(url || '');
   if (!m) return;
@@ -170,12 +170,16 @@ function handleActionUrl(url) {
     mitbringen: 'neu/lidl',
     zahlung: 'offen',
     ausgabe: 'neu/out',
-    lidl: 'neu/lidl'
+    einnahme: 'neu/in',
+    lidl: 'neu/lidl',
+    statistik: 'statistik',
+    geplant: 'geplant',
+    budget: 'budget'
   }[m[1].toLowerCase()];
   if (!path) return;
   actionAt = Date.now();
   closeSheetNow();
-  if (path === 'offen') { tabTo('offen'); return; }
+  if (path.indexOf('neu/') !== 0) { stack = [homeTab()]; tabTo(path); return; }
   stack = [homeTab()];
   go(path, 'fwd');
 }
